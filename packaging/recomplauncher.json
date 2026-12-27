@@ -2,7 +2,7 @@
   "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
   "format": 1,
   "name": "Tourist Trophy R-Spec",
-  "repo": "sxdot/GT4-revisited",
+  "repo": "sxdot/Tourist-Trophy-R-Spec",
   "inputs": [
     {
       "id": "game",

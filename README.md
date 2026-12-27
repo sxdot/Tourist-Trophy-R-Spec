@@ -2,7 +2,7 @@
 
 # Tourist Trophy R-Spec
 
-[**Downloads**](https://github.com/sxdot/GT4-revisited/releases) ·
+[**Downloads**](https://github.com/sxdot/Tourist-Trophy-R-Spec/releases) ·
 [Supported discs](#discs) · [Player guide](docs/GAME.md) · [Online battle](docs/ONLINE.md) · [R-Spec Menu](docs/RSPEC_MENU.md) ·
 [How it works](#how-it-works) · [Build from source](#building) · [Discord](https://discord.gg/FAaYMn8AFM)
 
@@ -15,7 +15,7 @@ You don't need an emulator or a PS2 BIOS.
 
 ## Getting started
 
-1. [Choose a package for your device](https://github.com/sxdot/GT4-revisited/releases)
+1. [Choose a package for your device](https://github.com/sxdot/Tourist-Trophy-R-Spec/releases)
    and open **Tourist Trophy R-Spec**.
 2. Select your ISO or CHD. Extract the disc image first if it's in a ZIP. Create a rider
    and set your height. The European disc also asks you to choose a language.
@@ -30,7 +30,7 @@ The [save editor](docs/SAVE_EDITOR.md#edit-a-ps2-memory-card) can also export an
 <details>
 <summary>Which package do I need?</summary>
 
-Check the [release page](https://github.com/sxdot/GT4-revisited/releases) for available files.
+Check the [release page](https://github.com/sxdot/Tourist-Trophy-R-Spec/releases) for available files.
 The Mac package may arrive separately.
 
 | Platform | Package | First launch |
@@ -103,7 +103,7 @@ build/ttr
 
 ## Contributing
 
-[Report a bug](https://github.com/sxdot/GT4-revisited/issues) with your build version,
+[Report a bug](https://github.com/sxdot/Tourist-Trophy-R-Spec/issues) with your build version,
 device, disc ID and steps to reproduce it. For riding differences, include the bike, circuit
 and event. You can find the build revisions with `ttr --version`.
 

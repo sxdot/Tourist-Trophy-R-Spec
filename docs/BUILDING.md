@@ -1,6 +1,6 @@
 # Building Tourist Trophy R-Spec
 
-Use a Git clone or the `tt-rspec-source.tar.gz` asset from [Releases](https://github.com/sxdot/GT4-revisited/releases).
+Use a Git clone or the `tt-rspec-source.tar.gz` asset from [Releases](https://github.com/sxdot/Tourist-Trophy-R-Spec/releases).
 The release asset includes both engine trees. In a clone, the setup script
 initializes `engine/gt4r` and `engine/gt3r` at the recorded revisions. Run it again
 after pulling an update. The first build downloads third-party dependencies.

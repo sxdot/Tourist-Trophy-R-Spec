@@ -141,7 +141,7 @@ def desktop_bundle(build, version, commits, staging, xr):
                     break
             else:
                 label = "TT"
-            repository = "sxdot/GT4-revisited" if label == "TT" else f"matt-pulsipher/{label}-revisited"
+            repository = "sxdot/Tourist-Trophy-R-Spec" if label == "TT" else f"matt-pulsipher/{label}-revisited"
             url = f"https://github.com/{repository}/{kind}/{commits[label]}"
             return f"]({url}{'/' + rel if rel else ''}{sep}{anchor})"
         text = (ROOT / name).read_text(encoding="utf-8")

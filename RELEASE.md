@@ -14,4 +14,4 @@ Bring your own *Tourist Trophy* ISO or CHD. US 1.00, Europe 1.00 and Japan 1.02 
 
 The macOS download is for Apple Silicon and is ad-hoc signed. It has not been notarized.
 
-[Player guide](https://github.com/sxdot/GT4-revisited/blob/v0.1.1/docs/GAME.md) · [Online battle](https://github.com/sxdot/GT4-revisited/blob/v0.1.1/docs/ONLINE.md) · [Save editor](https://github.com/sxdot/GT4-revisited/blob/v0.1.1/docs/SAVE_EDITOR.md)
+[Player guide](https://github.com/sxdot/Tourist-Trophy-R-Spec/blob/v0.1.1/docs/GAME.md) · [Online battle](https://github.com/sxdot/Tourist-Trophy-R-Spec/blob/v0.1.1/docs/ONLINE.md) · [Save editor](https://github.com/sxdot/Tourist-Trophy-R-Spec/blob/v0.1.1/docs/SAVE_EDITOR.md)
