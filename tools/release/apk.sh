@@ -17,7 +17,7 @@ unset TTR_KEYSTORE_BASE64
 ./gradlew --no-daemon "${args[@]}" :app:assembleRelease
 tools="$ANDROID_HOME/build-tools/35.0.0"
 # Only the TT production certificate can sign updates to both packages.
-expected=9d5b3456ec7d48f0577e28b69dd93e66c7071e01288fb7abcd3d5942b595e7ff
+expected=fe1de1a842481b21650afea05fee3aec2e376c5c79194525c82e40e33244cab8
 certs=$("$tools/apksigner" verify --print-certs "$apk")
 signers=$(awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print $NF}' <<< "$certs")
 if [[ "$signers" != "$expected" ]]; then

@@ -13,7 +13,8 @@ from release_gate import api, package_jobs
 MAC = "tt-rspec-macos-arm64.zip"
 REQUIRED = {"tt-rspec-windows-x64.zip", "tt-rspec-windows-x64-vr.zip", "tt-rspec-linux-x86_64.tar.gz",
             "tt-rspec-linux-x86_64.AppImage", "tt-rspec-linux-arm64-vr.tar.gz", "tt-rspec-linux-arm64-vr.AppImage",
-            "tt-rspec-source.tar.gz", "tt-rspec-android.apk", "tt-rspec-quest.apk"}
+            "tt-rspec-source.tar.gz", "tt-rspec-android.apk", "tt-rspec-quest.apk",
+            "tt-rspec-ios-unsigned.ipa"}
 SUMS = "SHA256SUMS"
 
 

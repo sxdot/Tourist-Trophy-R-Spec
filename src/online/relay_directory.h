@@ -10,6 +10,10 @@
 
 namespace tt::online {
 
+using gt3r::u8;
+using gt3r::u16;
+using gt3r::u64;
+
 // Public lobby listings are separate from relay session codes: the directory only helps players discover sessions; joining
 // still goes through the relay's normal version and session checks.
 struct DirectoryLobby {

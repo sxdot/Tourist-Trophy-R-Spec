@@ -7,6 +7,7 @@
 #include "gt4r/net/course_package.h"
 #include "gt4r/net/identity.h"
 #include "app/online_lobby.h"
+#include "online/race.h"
 #include "online/relay_directory.h"
 #include "online/relay_setting.h"
 #include "rspec/rspec_face.h"

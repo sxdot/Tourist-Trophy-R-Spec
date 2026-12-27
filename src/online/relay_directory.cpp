@@ -10,6 +10,8 @@
 
 namespace tt::online {
 
+using gt3r::ByteSpan;
+
 namespace {
 
 namespace rv = gt3r::net;

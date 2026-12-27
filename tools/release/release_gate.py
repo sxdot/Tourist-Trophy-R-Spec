@@ -6,7 +6,7 @@ import subprocess
 MAC_PACKAGE = "desktop (macos-arm64)"
 DESKTOP = {"desktop (" + target + ")" for target in
            ("linux-x86_64", "linux-arm64-vr", "windows-x64", "windows-x64-vr")}
-REQUIRED = DESKTOP | {"android (android)", "android (quest)"}
+REQUIRED = DESKTOP | {"android (android)", "android (quest)", "ios"}
 NO_RUNNER = "The job was not acquired by Runner of type hosted even after multiple attempts"
 CAPACITY = "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
 
@@ -27,7 +27,7 @@ def capacity_only(repo, job):
 
 
 def package_jobs(repo, jobs):
-    """Require all package jobs. The unsigned iOS build produces no download."""
+    """Require all package jobs."""
     expected = REQUIRED | {MAC_PACKAGE}
     builds = {j["name"]: j for j in jobs if j["name"] in expected}
     if builds.keys() != expected:

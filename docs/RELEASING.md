@@ -1,6 +1,6 @@
 # Tourist Trophy R-Spec releases
 
-Manual desktop builds and mobile playtests produce workflow artifacts. Only a public
+Manual desktop builds and mobile playtests produce workflow artifacts. Only a
 `vX.Y.Z` tag push can create a release draft. Publication is manual.
 
 ## Before the first tag
@@ -26,12 +26,13 @@ Manual desktop builds and mobile playtests produce workflow artifacts. Only a pu
 Match the version in `tools/Game.cmake` and the first line of `RELEASE.md`, then push the
 corresponding tag, for example `v0.1.0`. Each build job attests its own files
 before upload, including desktop packages, the source archive and both signed APKs.
+Attestations need a public repository: a private one skips them.
 Review the draft's release notes and `SHA256SUMS` before publishing. Verify a download with
 `gh attestation verify <file> --repo <owner>/<repository> --source-ref refs/tags/vX.Y.Z`.
 
 Confirm local Mac tests passed before publishing. The tag's **desktop (macos-arm64)**
 job builds, verifies and attests the Mac package. No separate macOS test job needs
-to finish. The unsigned iOS build is advisory and can finish after publication.
+to finish. The **ios** job packages the unsigned app and is required.
 Only a confirmed GitHub Mac capacity shortage can defer the Mac ZIP. The
 workflow requires a runner acquisition error, a capacity notice and no assigned runner or
 executed steps. Queued package jobs wait. Other package failures block the draft.

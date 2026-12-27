@@ -40,8 +40,6 @@ class GateTests(unittest.TestCase):
         self.assertFalse(gate.package_jobs("repo", jobs))
         jobs[-1]["conclusion"] = "success"
         self.assertTrue(gate.package_jobs("repo", jobs))
-        for state in (None, "failure", "cancelled", "skipped", "success"):
-            self.assertTrue(gate.package_jobs("repo", jobs + [dict(name="ios", conclusion=state)]))
         for idx in range(len(jobs)):
             failed = jobs.copy()
             failed[idx] = jobs[idx] | {"conclusion": "failure", "runner_id": 24, "labels": ["macos-15"]}

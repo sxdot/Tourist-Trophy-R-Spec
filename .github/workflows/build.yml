@@ -37,7 +37,6 @@ jobs:
           PY
 
   desktop:
-    if: github.event_name == 'workflow_dispatch' || !github.event.repository.private
     name: desktop (${{ matrix.target }})
     permissions:
       contents: read
@@ -115,7 +114,7 @@ jobs:
           if [[ "${{ matrix.target }}" == linux-x86_64 ]]; then args+=(--source); fi
           python tools/package.py "${args[@]}"
       - uses: actions/attest-build-provenance@v2
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && !github.event.repository.private
         with:
           subject-path: |
             dist/*.zip
@@ -136,24 +135,37 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  # The iPhone / iPad app as an unsigned .ipa: players sign and install it themselves.
   ios:
-    if: github.event_name == 'push' && !github.event.repository.private
+    if: github.event_name == 'push'
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: true
           persist-credentials: false
-      - name: Install Ninja if absent
-        run: command -v ninja || HOMEBREW_NO_AUTO_UPDATE=1 brew install ninja
-      - name: Compile unsigned iOS app
+      - name: Build the unsigned app with Xcode
         run: |
-          ./tools/configure.sh -G Ninja -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 \
+          ./tools/configure.sh -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 -DGT3R_FETCH_SDL=ON -DTT_MOVIE_AC3=OFF
-          cmake --build build --parallel 4 --target ttr
+          cmake --build build --config Release --target ttr -- -quiet
+      - name: Package
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          app=$(find build -path '*Release-iphoneos/*.app' -type d | head -n 1)
+          [[ -n "$app" ]] || { echo "::error::no app was built"; exit 1; }
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")" = "$version"
+          mkdir -p dist ipa/Payload
+          cp -R "$app" ipa/Payload/
+          (cd ipa && zip -qry "../dist/tt-rspec-$version-ios-unsigned.ipa" Payload)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tt-rspec-ios
+          path: dist/*.ipa
+          if-no-files-found: error
 
   android:
-    if: github.event_name == 'push' && !github.event.repository.private
+    if: github.event_name == 'push'
     name: android (${{ matrix.target }})
     runs-on: ubuntu-24.04
     permissions:
@@ -184,6 +196,7 @@ jobs:
           TTR_KEYSTORE_PASSWORD: ${{ secrets.TTR_KEYSTORE_PASSWORD }}
         run: bash tools/release/apk.sh "${{ matrix.target }}"
       - uses: actions/attest-build-provenance@v2
+        if: ${{ !github.event.repository.private }}
         with:
           subject-path: dist/*.apk
       - uses: actions/upload-artifact@v4
@@ -193,12 +206,12 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: [desktop, android]
+    needs: [desktop, android, ios]
     # A hosted Mac acquisition failure can cancel a matrix row. Verify each job
     # and the complete asset list before creating or updating a release.
     if: >-
-      always() && github.event_name == 'push' && !github.event.repository.private &&
-      needs.android.result == 'success' && needs.desktop.result != 'skipped'
+      always() && github.event_name == 'push' &&
+      needs.android.result == 'success' && needs.ios.result == 'success' && needs.desktop.result != 'skipped'
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -222,6 +235,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 tools/release/tag_release.py prepare
       - uses: actions/attest-build-provenance@v2
+        if: ${{ !github.event.repository.private }}
         with:
           subject-path: assets/tt-rspec-*
       - name: Create a draft or add a late Mac ZIP
