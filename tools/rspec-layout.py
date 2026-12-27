@@ -200,13 +200,22 @@ def group(g):
         text("label", (4, 1, 500, 24), "", "hm_16", 3, WHITE, more=["skew vector {-10 0}"])] + [tile(g, i) for i in range(TILES)])
 
 
+def sign(name, y, path, over):
+    """A sign at the page's right: back to the game (the running man), out of it (the cross)."""
+    return wide(box(name, (567, y, 58, 40), [
+        color("bgf", (6, 6, 46, 28), GOLD + (235,), state="focus"),
+        image("bga", (0, 0, 58, 40), path), image("bgo", (0, 0, 58, 40), over, "focus")], focus=True, hidden=True), 0.9)
+
+
 menu = page("Menu", [
     title("Title", (30, 16, 580, 50)),
     wide(text("Version", (26, 10, 196, 18), "", "hm_16", 3, WHITE, 0.9, shadow=(1, (0, 0, 0, 152))), -0.9),
     wide(text("Disc", (384, 10, 230, 18), "", "hm_16", 5, WHITE, 0.9, shadow=(1, (0, 0, 0, 152))), 0.9),
     image("logo", (456, 372, 96, 25.6), "image/option-tt/TTlogo.png", tint=(77, 77, 77, 76)),
 ] + [group(g) for g in range(GROUPS)] + [
-    wide(box("Exit", (567, 390, 58, 40), [image("bga", (0, 0, 58, 40), "image/labo/exit.png"), image("bgo", (0, 0, 58, 40), "image/labo/exit_over.png", "focus")], focus=True), 0.9),
+    # (the red one is the green one's picture made over: src/rspec/rspec_page.h kExitPicture)
+    sign("Exit", 346, "image/rspec/exit.png", "image/rspec/exit.png"),
+    sign("Back", 390, "image/labo/exit.png", "image/labo/exit_over.png"),
 ])
 
 

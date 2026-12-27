@@ -44,13 +44,15 @@ there is more than one address, choose the network to share.
 
 | Connection | Host | Other riders |
 | --- | --- | --- |
+| Public list | Choose **Create a Session**. The lobby is listed until you make it private. | Open **Internet Lobbies** and choose the lobby. |
 | Session code | Choose **Create session**. Use **Copy** or Select to copy the code. | Choose the same **Relay server**, then **Join with code**. Enter the code and confirm. |
 | Invite link | Choose **Copy link** or press Circle in a relay lobby with room. | Open the `ttr://join/` link and check the server if prompted. |
 | Local network | Choose **Host a race**. | Select the host's lobby under **On this network**. |
 | Direct address | Choose **Host a race**. Share the address and port shown on screen. | Choose **Join by address** and enter `host:port`. |
 
 Session codes use the shared R-Spec relay protocol. The default server is
-`gt3r.gameversions.com`. Set **Relay server** on the connection page for a
+`relay.gtmods.site`, the one GT4 R-Spec uses. A `config.ini` that still has the
+former default, `gt3r.gameversions.com`, uses it too. Set **Relay server** on the connection page for a
 private server, or select **None** there or under **Settings → Disc & saves**.
 A code works on the server that issued it. The clients try a direct path
 and can use relay slots when a direct path is unavailable.
@@ -59,6 +61,25 @@ The link includes the session code and the relay address. Both hosts and
 guests can copy it without enabling Discord. Share it only with people
 you want in the lobby. If a chat app strips custom links, send the code
 and server instead. See [opening links on desktop](#command-line-and-private-relays).
+
+## The public list
+
+**Internet Lobbies** shows the open lobbies of your relay server and disc
+group, with the course, the riders and whether a race is on. With the relay
+at **None** it shows every relay's. Choosing a lobby joins it through its own
+relay, and your setting stays as it was. A lobby that closed since it was
+listed is taken off, and you are back at the list.
+
+A lobby created with a session code is listed while it is open, with its name,
+its course, the riders' names and, in a race, their places and laps. The list
+is also on the web at gtmods.site. **Race Rules** has **Lobby name** and
+**Lobby list**: a private lobby is not listed and is joined with its code
+only. Lobbies hosted by address are never listed.
+
+The list comes from a directory server on UDP 47632 at `gtmods.site`. Races do
+not go through it. `TTR_DIRECTORY_HOST=host:port` asks another directory.
+
+## Hosting by address
 
 A direct host tries UDP 47654 through 47657, starting at the configured
 `[online] port`. A guest can omit the port when the host uses the guest's

@@ -86,7 +86,7 @@ std::string disc_project_path(std::string name) {
 }
 
 PageHost::PageHost(App& app, const char* project, const menu::LobbyView& view, Act act, Picture picture)
-    : drawer_(app), picture_(std::move(picture)), disc_(app.disc()) {
+    : drawer_(app), picture_(std::move(picture)), disc_(app.disc()), red_sign_(std::string(project) == menu::rspec::kProject) {
     const u64 start = SDL_GetTicks();
     try {
         page_.on_act = std::move(act);
@@ -188,6 +188,9 @@ void PageHost::update(App& app, double dt, menu::LobbyView view, bool keys, bool
 void PageHost::render(App&, Ui& ui) {
     ui.fill(0, 0, ui.width(), ui.height(), {0, 0, 0});
     if (!menus_) return;
+    if (menu::Project* project = menus_->project(); project && red_sign_ && !project->has_own_image(menu::rspec::kExitPicture) && menus_->current_page())
+        if (const gt3r::Tex1::Image* sign = project->image(menus_->current_page()->name, menu::rspec::kSignPicture))
+            project->add_image(menu::rspec::kExitPicture, menu::rspec::exit_picture(*sign));
     scale_ = std::min(ui.height() / 480.0f, ui.width() / 640.0f);
     x_ = (ui.width() - 640 * scale_) / 2, y_ = (ui.height() - 480 * scale_) / 2;
     const Measure on(drawer_);

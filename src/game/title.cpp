@@ -6,6 +6,7 @@
 
 namespace tt::game {
 namespace {
+std::string left_with; // the disc whose title was left for the R-Spec Menu
 enum class Entry { PowerOn, Top, Rider, NewRider };
 class Title final:public RaceProjects {
     std::unique_ptr<MenuAdvertise> advertise;
@@ -30,6 +31,7 @@ class Title final:public RaceProjects {
     }
     bool key(menu::Key key)override {
         if(key!=menu::Key::Select || !menu_available())return false;
+        left_with=host.disc()->info().key;
         host.pop();
         return true;
     }
@@ -132,6 +134,7 @@ ScreenPtr theater(App& app) { return std::make_unique<Theater>(app); }
 ScreenPtr new_rider(App& app) {return std::make_unique<Title>(app,Entry::NewRider);}
 ScreenPtr career(App& app) {return std::make_unique<Title>(app,Entry::Rider);}
 ScreenPtr top(App& app) {return std::make_unique<Title>(app,Entry::Top);}
+bool left_game(App& app) {return !left_with.empty() && app.disc() && app.disc()->info().key==left_with;}
 ScreenPtr title(App& app) { return std::make_unique<Title>(app); }
 } // namespace tt::game
 

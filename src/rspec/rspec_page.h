@@ -6,6 +6,8 @@
 
 #include "gt4r/menu/runtime.h"
 
+#include "formats/tex1.h"
+
 namespace gt4r::menu::rspec {
 
 inline constexpr const char* kProject = "rspec";
@@ -16,6 +18,12 @@ enum RowKind { kInfo, kAction, kChoice, kSlider, kHeading };
 
 // The most the menu shows: groups of tiles, tiles a group; tabs over the rows, hints under them.
 inline constexpr int kGroups = 3, kTiles = 5, kTabs = 10, kHints = 6;
+
+// The menu's red sign, out of the program: the disc has the green one alone (kSignPicture, its running man), so its picture is made
+// over from the player's own: red, a white cross in the man's place.
+inline constexpr const char* kSignPicture = "image/labo/exit.png";
+inline constexpr const char* kExitPicture = "image/rspec/exit.png";
+gt3r::Tex1::Image exit_picture(const gt3r::Tex1::Image& sign);
 
 // The disc's files, and the two projects' (from the folder $TTR_MENU_PROJECTS when it has them: a page tried without a build).
 FileReader reader(FileReader disc);

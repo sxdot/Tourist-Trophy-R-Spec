@@ -51,6 +51,7 @@ private:
     menu::PointerDrag drag_;
     Picture picture_;
     const Disc* disc_ = nullptr;
+    bool red_sign_; // the R-Spec Menu, which has the picture made over from the disc's (rspec_page.h kExitPicture)
     float x_ = 0, y_ = 0, scale_ = 0;
     double time_ = 0;
     u64 updated_ = 0; // SDL_GetTicks() of the last update

@@ -26,6 +26,8 @@ public:
 };
 std::unique_ptr<TrackScreen> ride(App& app, Ride offer);
 ScreenPtr top(App& app);
+// Whether the title was left for the R-Spec Menu, with this disc: its green sign goes back there (top).
+bool left_game(App& app);
 ScreenPtr career(App& app);
 ScreenPtr new_rider(App& app);
 ScreenPtr theater(App& app);

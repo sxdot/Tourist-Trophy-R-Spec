@@ -10,7 +10,7 @@
 #include <functional>
 
 namespace gt4r::photo::film {struct Film;}
-namespace tt::online {struct Round;}
+namespace tt::online {struct Round; class Race;}
 namespace tt::game {
 using gt4r::db::CarEntry;
 using gt4r::db::CourseEntry;
@@ -52,6 +52,7 @@ std::string compact_name(std::string name);
 struct Ride : RidePlan {
     std::shared_ptr<const online::Round> online;
     std::function<void(std::string)> online_exit;
+    std::function<void(const online::Race&)> online_frame; // each displayed frame of an online ride
     bool demo=false,theater=false,attract=false,attract_dive=false,best_shot=false,replay_split=true;
     bool school_preview=false; // guide or last ride behind Quick, never a scored attempt
     bool halves()const{return split() && (!replay || replay_split);}

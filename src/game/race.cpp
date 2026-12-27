@@ -1526,6 +1526,7 @@ class Race final:public TrackScreen {
         auto& session=network->session;
         auto& c=controls.front();
         network->update(app,dt,c.camera,int(c.names.size()));
+        if(offer.online_frame)offer.online_frame(session);
         if(session.phase()==online::Race::Phase::Over) {
             if(offer.online_exit)offer.online_exit(session.message());
             app.menu().suppress();

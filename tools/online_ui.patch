@@ -9,7 +9,26 @@
          if (!why.empty()) {
              set_my_ready(false);
              status(why, true);
-@@ -1160,7 +1160,7 @@
+@@ -963,6 +963,7 @@
+     case Edit::Address: return address_;
+     case Edit::Name: return name_;
+     case Edit::Code: return code_;
++    case Edit::LobbyName: return lobby_name_;
+     default: return server_;
+     }
+ }
+@@ -992,6 +993,10 @@
+         clean_name(name_);
+         if (name_.empty()) name_ = default_name();
+     }
++    if (edit_ == Edit::LobbyName) {
++        lobby_name_ = std::string(trim(lobby_name_));
++        if (lobby_name_.size() > 32) lobby_name_.resize(32);
++    }
+     editing_ = false;
+     pointer_.clear(); // a right-click can also arrive as Triangle in the same frame
+     keyboard_.close();
+@@ -1160,7 +1165,7 @@
                  if (ms == ghost_ms_) current = int(options.size());
                  options.push_back(ghost_text(ms));
              }
@@ -18,7 +37,7 @@
          }
          return;
      }
-@@ -1209,7 +1209,7 @@
+@@ -1209,7 +1214,7 @@
              const bool ready = my_ready();
              std::string why = ready_problem(), not_here = remote_problem();
              if (!ready && !ns.course_ready()) status(ns.course_problem(), true);
@@ -92,12 +111,18 @@
              right -= 62;
 --- a/online_lobby.h
 +++ b/online_lobby.h
-@@ -322,7 +322,7 @@
+@@ -320,11 +320,12 @@
+     int course_sel_ = 0, laps_ = 2;
+     u16 ghost_ms_ = 150;
      std::string name_, address_, server_, code_;
++    std::string lobby_name_; // the host's lobby in the public list ("": by the host's name)
      u16 port_ = net::kDefaultPort;
  
 -private:
 +    // ---- The pages' own parts, for a side that shows them on the game's menus (TT R-Spec).
      enum StartRow { kCreate, kJoinCode, kHostIp, kJoinIp, kName, kServer };
-     enum class Edit { Address, Name, Code, Server };
+-    enum class Edit { Address, Name, Code, Server };
++    enum class Edit { Address, Name, Code, Server, LobbyName };
      enum class After { Nothing, JoinCode, JoinAddress };
+     // The lobby page's rows: the grid's scroll, the side's under the grid, Course, Laps, Ghost cars, the side's rules,
+     // the side's car rows, Start / Ready, Remove a player.

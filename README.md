@@ -53,7 +53,7 @@ The Mac package may arrive separately.
 - **[Controls](docs/GAME.md#controls)** — Choose a riding mode and set up steering, braking,
   rider weight shifts and camera views.
 - **[Online battle](docs/ONLINE.md)** — Race with two to six riders over LAN, by direct address
-  or with a session code. Add CPU riders, tune bikes and [download a mod course](docs/ONLINE.md#racing-on-a-mod-course)
+  with a session code or from the [public list](docs/ONLINE.md#the-public-list). Add CPU riders, tune bikes and [download a mod course](docs/ONLINE.md#racing-on-a-mod-course)
   from the host. [Discord invitations](docs/ONLINE.md#discord-rich-presence) are optional.
 - **[Saves](docs/GAME.md#progress-and-recordings)** — Keep multiple riders, edit a practice copy or
   [suspend an offline race](docs/GAME.md#suspending-a-race) and resume it later.

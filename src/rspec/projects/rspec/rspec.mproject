@@ -68,7 +68,7 @@ Project {
 					name string {"Menu"}
 					visible digit {0}
 					geometry rectangle {0 0 640 480}
-					children [8] {
+					children [9] {
 						TextFace {
 							name string {"Title"}
 							font string {"hb_24"}
@@ -772,9 +772,49 @@ Project {
 						Composite {
 							name string {"Exit"}
 							can_focus digit {1}
+							visible digit {0}
+							wide_x digit {0.9}
+							geometry rectangle {567 346 58 40}
+							children [3] {
+								ColorFace {
+									name string {"bgf"}
+									color [1] {
+										RGBA {184 132 46 235}
+									}
+									visible_condition digit {2}
+									visible_compare digit {2}
+									geometry rectangle {6 6 46 28}
+								}
+								ImageFace {
+									name string {"bga"}
+									image_path string {"image/rspec/exit.png"}
+									geometry rectangle {0 0 58 40}
+								}
+								ImageFace {
+									name string {"bgo"}
+									image_path string {"image/rspec/exit.png"}
+									visible_condition digit {2}
+									visible_compare digit {2}
+									geometry rectangle {0 0 58 40}
+								}
+							}
+						}
+						Composite {
+							name string {"Back"}
+							can_focus digit {1}
+							visible digit {0}
 							wide_x digit {0.9}
 							geometry rectangle {567 390 58 40}
-							children [2] {
+							children [3] {
+								ColorFace {
+									name string {"bgf"}
+									color [1] {
+										RGBA {184 132 46 235}
+									}
+									visible_condition digit {2}
+									visible_compare digit {2}
+									geometry rectangle {6 6 46 28}
+								}
 								ImageFace {
 									name string {"bga"}
 									image_path string {"image/labo/exit.png"}

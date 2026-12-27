@@ -8,6 +8,8 @@
 
 // The directions and the two answers, as a key event has them, and Square (src/rspec/rspec_face.cpp).
 #define KEY_LEFT (65361)
+#define KEY_UP (65362)
+#define KEY_DOWN (65364)
 #define KEY_RIGHT (65363)
 #define KEY_ACCEPT (65293)
 #define KEY_CANCEL (65307)
@@ -154,6 +156,7 @@ module RspecProject::RspecRoot
         setLabel(Menu::Version, lobby.text("version"));
         setLabel(Menu::Disc, lobby.text("disc"));
         Menu::Exit.visible = lobby.number("exit") > 0;
+        Menu::Back.visible = lobby.number("back") > 0;
         for (var g = 0; g < GROUPS; g++)
         {
             var name = tileList(g);
@@ -188,6 +191,8 @@ module RspecProject::RspecRoot
                         at = tileOf(g, i);
             if (menu_at == "Exit" && Menu::Exit.visible)
                 at = Menu::Exit;
+            if (menu_at == "Back" && Menu::Back.visible)
+                at = Menu::Back;
             RspecRoot.setFocus(at);
         }
         seen = nil;
@@ -206,10 +211,48 @@ module RspecProject::RspecRoot
             setTip(main::lobby.text("exit_tip"));
             return;
         }
+        if (menu_at == "Back")
+        {
+            setTip(main::lobby.text("back_tip"));
+            return;
+        }
         for (var g = 0; g < GROUPS; g++)
             for (var i = 0; i < main::lobby.count(tileList(g)); i++)
                 if (tileOf(g, i).name == menu_at)
                     setTip(main::lobby.getNote(tileList(g), i));
+    }
+
+    // The way to the two signs, which are level with no tile: right of a line's last tile, back to the last line's last by left,
+    // up and down between them. Whether the key was one of these.
+    function stepMenu(key)
+    {
+        var name = RspecRoot.getFocusedWidget().name;
+        var to = nil;
+        if (name == "Exit" || name == "Back")
+        {
+            if (key == KEY_UP && name == "Back" && Menu::Exit.visible)
+                to = Menu::Exit;
+            if (key == KEY_DOWN && name == "Exit" && Menu::Back.visible)
+                to = Menu::Back;
+            if (key == KEY_LEFT)
+                for (var g = 0; g < GROUPS; g++)
+                    if (main::lobby.count(tileList(g)) > 0)
+                        to = tileOf(g, main::lobby.count(tileList(g)) - 1);
+        }
+        else if (key == KEY_RIGHT)
+        {
+            for (var g = 0; g < GROUPS; g++)
+            {
+                var count = main::lobby.count(tileList(g));
+                if (count > 0 && tileOf(g, count - 1).name == name)
+                    to = Menu::Back.visible ? Menu::Back : (Menu::Exit.visible ? Menu::Exit : nil);
+            }
+        }
+        if (to == nil)
+            return false;
+        RspecRoot.setFocus(to);
+        main::sound.play("select");
+        return true;
     }
 
     function pressMenu()
@@ -219,6 +262,12 @@ module RspecProject::RspecRoot
         {
             main::sound.play("cancel");
             act("", 0, "exit", 0);
+            return;
+        }
+        if (name == "Back")
+        {
+            main::sound.play("cancel");
+            act("", 0, "return", 0);
             return;
         }
         for (var g = 0; g < GROUPS; g++)
@@ -767,7 +816,7 @@ module RspecProject::RspecRoot
             return EVENTRESULT_CONTINUE;
         var key = event.keysym;
         if (page != "rows")
-            return EVENTRESULT_CONTINUE;
+            return stepMenu(key) ? EVENTRESULT_FILTER : EVENTRESULT_CONTINUE;
         var list = Rows::Pane::Scroll::List;
         var tabs = main::lobby.count("tabs") > 1;
         if ((key == KEY_LEFT || key == KEY_RIGHT) && isTab(RspecRoot.getFocusedWidget()))

@@ -1553,7 +1553,7 @@
              case 31: { // Resolution beside the frame rate: on / off
                  settings::Video v = app.video();
                  v.fps_resolution = !v.fps_resolution;
-@@ -101,24 +69,22 @@
+@@ -101,24 +69,23 @@
                  break;
              }
              case 3: app.show_open_dialog(); break;
@@ -1561,6 +1561,7 @@
              case 6: app.push(make_race_screen(app)); break;
              case 7: app.push(make_game_screen(app)); break;
 -            case 32: app.push(make_suspended_screen(app)); break;
++            case 33: app.push(tt::game::top(app)); break;
              case 26: app.push(make_quick_race_screen(app)); break;
 -            case 30: app.push(make_event_creator_screen(app)); break;
              case 28: app.push(make_online_game_screen(app)); break;
@@ -1581,7 +1582,7 @@
              default: return;
              }
              error_.clear();
-@@ -130,6 +96,7 @@
+@@ -130,6 +97,7 @@
      }
  
      void render(App& app, Ui& ui) override {
@@ -1589,7 +1590,7 @@
          if (home_.items.empty()) build(app);
          const DiscInfo& d = app.disc()->info();
          home_.notice = error_.empty() ? app.last_error() : error_;
-@@ -141,6 +108,77 @@
+@@ -141,6 +109,79 @@
      }
  
  private:
@@ -1636,11 +1637,13 @@
 +            actions[t.group].push_back(t.action);
 +        }
 +        for (int g = 0; g < 3; ++g) v.list("tiles" + std::to_string(g), std::move(groups[g]));
-+        if (home_.quit) v.number["exit"] = 1, v.text["exit_tip"] = "Leave Tourist Trophy R-Spec.";
++        if (home_.quit) v.number["exit"] = 1, v.text["exit_tip"] = "Exit Game";
++        if (tt::game::left_game(app)) v.number["back"] = 1, v.text["back_tip"] = "Go Back";
 +        const std::string error = !error_.empty() ? error_ : !app.last_error().empty() ? app.last_error() : d.problem;
 +        v.text["message"] = error, v.number["message_bad"] = 1;
 +        for (const RspecFace::Act& a : native_.update(app, dt, std::move(v))) {
 +            if (a.verb == "exit") return Launcher::kQuit;
++            if (a.verb == "return") return 33;
 +            const int g = a.list.size() == 6 && a.list.rfind("tiles", 0) == 0 ? a.list[5] - '0' : -1;
 +            if (g >= 0 && g < 3 && a.index >= 0 && size_t(a.index) < actions[g].size()) return actions[g][size_t(a.index)];
 +        }
@@ -1667,7 +1670,7 @@
      void build(App& app) {
          disc_ = app.disc();
          const DiscInfo& d = disc_->info();
-@@ -157,24 +195,15 @@
+@@ -157,24 +198,15 @@
              home_.quit = true;
  #endif
              add(7, "Play", MenuIcon::Play);
@@ -1698,7 +1701,7 @@
              } catch (const std::exception& e) {
                  LOG_WARN("Current save: %s", e.what());
              }
-@@ -183,7 +212,8 @@
+@@ -183,7 +215,8 @@
              add(20, "Settings", MenuIcon::Settings, 1);
              add(8, "Controls", MenuIcon::Controls, 1);
              add(21, "Mods", MenuIcon::Mods, 1, std::to_string(active) + " active");
@@ -1708,7 +1711,7 @@
              add(22, "Save editor", MenuIcon::Edit, 1);
              add(23, "Developer tools", MenuIcon::Tools, 1);
              return;
-@@ -197,22 +227,17 @@
+@@ -197,22 +230,17 @@
          } catch (const std::exception& e) {
              error_ = e.what();
          }

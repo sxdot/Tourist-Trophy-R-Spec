@@ -26,6 +26,14 @@ told what the player did. If a project cannot be shown (a script error, a disc
 without the pictures), the log has `R-Spec pages` with the reason and the app's
 own drawing takes over.
 
+## The two signs
+
+At the menu's right the red sign exits the game. The green one, shown once the
+title was left for the menu, goes back to the title. The disc has only the green
+picture (`image/labo/exit.png`): the red one is made over from it when the menu
+opens (`exit_picture`, `rspec_page.cpp`) and kept by `Project::add_image`
+(`tools/own_picture.patch`).
+
 ## Tourist Trophy's files
 
 The disc keeps its projects in `projects-tt/` and its fonts as `TTsystem` and
@@ -38,10 +46,10 @@ the Options' packs.
 
 The session, the relay, the rules and the checks before a start are the shared
 lobby's and `src/online`'s. Riders on the pages and riders on the app's own
-drawing meet in the same lobbies. The shared lobby has no public list of
-lobbies and no chat, so the start page offers hosting by address in the list's
-place, and the room's window shows who joined, who left and the race that is
-set.
+drawing meet in the same lobbies. The public list is
+`src/online/relay_directory.*`, and hosting by address is the last row of Local
+Network. The shared lobby has no chat, so the room's window shows who joined,
+who left and the race that is set.
 
 ## Changing a page
 

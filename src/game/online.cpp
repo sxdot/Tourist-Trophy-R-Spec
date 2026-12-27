@@ -7,6 +7,8 @@
 #include "gt4r/net/course_package.h"
 #include "gt4r/net/identity.h"
 #include "app/online_lobby.h"
+#include "online/relay_directory.h"
+#include "online/relay_setting.h"
 #include "rspec/rspec_face.h"
 #include "rspec/rspec_page.h"
 #include "tt/ride_options.h"
@@ -31,8 +33,9 @@ using LobbyLine = gt4r::menu::LobbyRow; // a row of the game's menus (rspec/lobb
 using Lines = gt4r::menu::LobbyRows;
 using View = gt4r::menu::LobbyView;
 
-constexpr const char* kOfferedServer = "gt3r.gameversions.com";
-std::string default_relay() { return std::getenv("TTR_NET_LOOPBACK") ? "" : kOfferedServer; }
+using online::kOfferedServer;
+using online::RelayDirectory;
+using online::DirectoryLobby;
 
 const char* on(bool value) { return value ? "On" : "Off"; }
 const char* const kMode[] = {"Normal", "Semi-Pro", "Professional"};
@@ -63,6 +66,13 @@ class OnlineScreen final : public Screen, private gt3r::OnlineLobby {
     int side_row_ = 0, top_ = 0, cpu_ = -1;
     bool loopback_ = std::getenv("TTR_NET_LOOPBACK") != nullptr;
     std::string race_error_;
+    // The public lobbies (online/relay_directory.h).
+    RelayDirectory& directory_ = online::relay_directory();
+    bool lobby_private_ = false;              // the host's: kept out of the list, joined with the code only
+    std::vector<DirectoryLobby> listed_;      // the list's rows
+    std::optional<DirectoryLobby> joining_;   // picked from the list
+    std::string browsed_;                     // the relay the list was asked of
+    std::string joined_name_, internet_note_; // its name in the room; a line over the list
 
 public:
     explicit OnlineScreen(App& app)
@@ -74,7 +84,13 @@ public:
                      lobby_.disc().id.c_str(), app.db()->language().c_str());
         read_courses();
         load_lobby_config(host_.course);
+        server_ = online::relay_server(config());
         read_config();
+        browse(0);
+    }
+    ~OnlineScreen() override {
+        directory_.withdraw();
+        directory_.stop_browsing();
     }
     void read_courses() {
         std::vector<gt3r::LobbyCourse> tracks;
@@ -120,7 +136,7 @@ private:
     std::string start_hint() const override { return "Internet & LAN  /  " + lobby_.disc().name; }
     u16 default_port() const override { return online::kPort; }
     std::string suggested_server() const override { return kOfferedServer; }
-    std::string default_server() const override { return default_relay(); }
+    std::string default_server() const override { return online::relay_server(app_.config()); }
     bool can_invite() const override { return online::can_invite(net_); }
     bool copy_session_text(const std::string& text) override {
         if (!app_.scripted()) return SDL_SetClipboardText(text.c_str());
@@ -168,6 +184,8 @@ private:
         } catch (const std::exception&) {
             mine_ = {};
         }
+        lobby_name_ = config().get("online", "lobby_name").value_or("");
+        lobby_private_ = number("lobby_private", 0, 1);
         host_.category = number("category", 0, 2);
         host_.power = number("power_ps", 0, 500);
         host_.boost = number("boost", 0, 2);
@@ -190,6 +208,8 @@ private:
     }
     void remember_side(gt3r::IniDocument& cfg) override {
         auto put = [&](const std::string& key, int n) { cfg.set("online", key, to_string(n)); };
+        cfg.set("online", "lobby_name", lobby_name_);
+        put("lobby_private", lobby_private_);
         cfg.set("online", "bike", mine_.model);
         bikes_.remember(cfg, mine_);
         put("paint", mine_.paint);
@@ -216,12 +236,89 @@ private:
         }
     }
 
+    // ---- The public lobbies
+
+    std::string listed_name() const {
+        if (!lobby_name_.empty()) return lobby_name_;
+        const auto* me = net_.player(0);
+        return (me ? me->name : name_) + "'s lobby";
+    }
+    bool listable() const {
+        return net_.joined() && net_.is_host() && !lobby_private_ && net_.via_server() && !net_.session_code().empty();
+    }
+    // This lobby in the public list. The race gives everyone's place and lap.
+    void list_lobby(const online::Race* race) {
+        DirectoryLobby l;
+        l.relay = net_.server_text(), l.code = net_.session_code(), l.name = listed_name();
+        l.disc = lobby_.disc().id, l.track = host_.course, l.track_name = course_text(host_.course);
+        for (const auto& p : net_.players()) {
+            l.players.push_back(p.name);
+            const int seat = race ? race->round().slot(p.id) : -1;
+            l.positions.push_back(seat >= 0 ? race->result(seat).place : 0);
+            l.laps.push_back(seat >= 0 ? std::min(race->result(seat).laps + 1, race->round().rules.laps) : 0);
+        }
+        l.player_limit = online::kRiders;
+        l.racing = race != nullptr || !net_.in_lobby();
+        directory_.publish(std::move(l));
+    }
+    void browse(u16 offset) {
+        internet_note_.clear();
+        browsed_ = server_;
+        directory_.browse(server_, lobby_.disc().id, offset);
+    }
+    bool more_lobbies() const { return directory_.offset() + RelayDirectory::kPageSize < directory_.total(); }
+    // The relay whose lobbies are listed: the player's own, or every relay with none.
+    std::string browsed_relay() const { return server_.empty() ? "every relay" : server_; }
+    std::string lobbies_text() const {
+        const int n = directory_.total();
+        return !directory_.error().empty() ? "The list cannot be reached" : n ? to_string(n) + (n == 1 ? " lobby open" : " lobbies open") : "None open now";
+    }
+    // Through the lobby's own relay server, the player's own kept.
+    void join_listed(DirectoryLobby l) {
+        internet_note_.clear();
+        const std::string relay = l.relay, code = l.code;
+        joining_ = std::move(l);
+        join_through(relay, code);
+        if (!net_.active()) joining_.reset();
+    }
+    // The relay has no lobby with the code. One picked from the list has just closed: back to the list, without it.
+    void closed_already() {
+        if (!joining_) return status("No open lobby has that code: it may have closed", true);
+        const DirectoryLobby gone = *std::exchange(joining_, std::nullopt);
+        status("", false);
+        browse(0);
+        directory_.forget(gone.relay, gone.code);
+        internet_note_ = (gone.name.empty() ? std::string("That lobby") : gone.name) + " has just closed. Choose another.";
+        list_ = List::Internet;
+        if (!face_) status(internet_note_, true);
+    }
+    // The app's own start page, where the game's pages cannot be shown: the first of the list.
+    static constexpr int kListedRow = 100, kListedRows = 3;
+    std::vector<LobbyRow> start_rows() override {
+        std::vector<LobbyRow> rows;
+        if (face_) return rows;
+        listed_ = directory_.found();
+        for (int i = 0; i < std::min(int(listed_.size()), kListedRows); ++i)
+            rows.push_back(lobby_row_of(kListedRow + i, listed_[size_t(i)].name, listed_[size_t(i)].track_name + "  " + to_string(listed_[size_t(i)].players.size()) + " of " + to_string(listed_[size_t(i)].player_limit), true, false));
+        return rows;
+    }
+    void start_row_action(int id, int h) override {
+        const int i = id - kListedRow;
+        if (!h && i >= 0 && i < int(listed_.size())) join_listed(DirectoryLobby(listed_[size_t(i)]));
+    }
+
     int capacity() const { return std::max(0, online::kRiders - std::max(2, int(net_.players().size()))); }
     void session_opened(bool host) override {
         lobby_.select(mine_);
         if (host) publish_rules(true);
     }
     void side_frame() override {
+        // A session that ended leaves the list at once.
+        if (listable()) list_lobby(nullptr);
+        else directory_.withdraw();
+        if (!net_.active() && !editing_ && browsed_ != server_) browse(0); // (another relay was chosen)
+        directory_.poll();
+        if (!net_.active()) joined_name_.clear();
         if (!net_.joined()) return;
         if (net_.is_host()) {
             if (net_.in_lobby() && int(host_.cpu.size()) > capacity()) {
@@ -235,7 +332,10 @@ private:
     }
     void on_session_event(const wire::Event& event) override {
         using K = wire::Event::Kind;
-        if (event.kind == K::Rejected && !net_.update_required()) status(lobby_.refusal_text(event.text), true);
+        if (event.kind == K::Rejected && event.text == "no session with that code") closed_already();
+        else if (event.kind == K::Rejected && !net_.update_required()) status(lobby_.refusal_text(event.text), true);
+        if (event.kind == K::Joined) joined_name_ = joining_ ? joining_->name : "";
+        if (event.kind == K::Rejected || event.kind == K::Disconnected || event.kind == K::Joined) joining_.reset();
         if (event.kind == K::Settings || event.kind == K::CarInfo) {
             lobby_.refresh();
             if (page() == Bikes && !face_) bikes_.refresh();
@@ -296,6 +396,11 @@ private:
             race_options(run, *options_->state());
             run.online = round;
             run.online_exit = [this](std::string message) { race_error_ = std::move(message); };
+            run.online_frame = [this](const online::Race& race) {
+                if (listable()) list_lobby(&race);
+                else directory_.withdraw();
+                directory_.poll();
+            };
             run.track = round->rules.course;
             run.standing = true;
             run.event_rules = false;
@@ -646,10 +751,10 @@ private:
     // ---- On the game's own menus (src/rspec, docs/RSPEC_MENU.md): what each page shows, and what the player did there.
     // The lobby, its rules and its pages stay the ones above; these only show them and call them.
 
-    enum class List { None, Local, Rules, BikeSettings, Riders, Terms };
-    enum Home { HCreate, HHost, HCode, HLocal, HAddress, HName, HServer, HLeave };
+    enum class List { None, Local, Internet, Rules, BikeSettings, Riders, Terms };
+    enum Home { HCreate, HInternet, HCode, HLocal, HAddress, HName, HServer, HLeave };
     enum Command { CCourse, CLaps, CRules, CBike, CColor, CSettings };
-    enum RuleRow { RGhost, RBoost, RWear, RStrict, ROpponents, RLimits, RTires };
+    enum RuleRow { RName, RList, RGhost, RBoost, RWear, RStrict, ROpponents, RLimits, RTires };
     enum SettingRow { SGear, SMode, SSteering, SActive, SSetup };
     static constexpr int kGhosts[] = {0, 80, 100, 150, 200, 300}; // (the shared lobby's steps)
     struct Question {
@@ -670,6 +775,7 @@ private:
     std::optional<Question> ask_;
     std::string list_key_;               // the list shown
     std::map<std::string, int> left_at_; // the row each was left on
+    int host_row_ = 0, refresh_row_ = 0;
     int list_serial_ = 0, list_focus_ = 0, list_row_ = 0;
     std::vector<int> riders_;            // the riders' rows: their ids, a CPU bike's wire::kCpuId + its number
     std::map<int, std::string> here_;    // who was here, for the log
@@ -719,7 +825,8 @@ private:
             notice_seconds_ -= dt;
             if (notice_seconds_ <= 0) status_.clear();
         }
-        if (page() == kPageStart ? list_ != List::Local : list_ == List::Local) list_ = List::None;
+        const bool start_list = list_ == List::Local || list_ == List::Internet;
+        if ((page() == kPageStart) != start_list) list_ = List::None;
         if (page() == kPageStart) ask_.reset();
         keep_log();
 
@@ -732,7 +839,7 @@ private:
     }
     void face_render(App& app, Ui& ui) {
         if (editing_ && !keyboard_.is_open() && (game_keyboard() || ui.touch() || ui.menu_device() == gt3r::MenuDevice::Controller)) {
-            static const char* const titles[] = {"Address", "Name", "Session code", "Relay server"};
+            static const char* const titles[] = {"Address", "Name", "Session code", "Relay server", "Lobby name"};
             keyboard_.open(titles[int(edit_)], after_edit_ == After::Nothing ? "OK" : "Join", edit_ == Edit::Code);
         }
         ui_ = &ui;
@@ -831,12 +938,13 @@ private:
             t["ask_yes"] = ask_->yes, t["ask_no"] = ask_->no;
         }
         if (editing_ && !keyboard_.is_open()) {
-            static const char* const titles[] = {"Address", "Your name", "Session code", "Relay server"};
+            static const char* const titles[] = {"Address", "Your name", "Session code", "Relay server", "Lobby name"};
             t["typing"] = std::string(titles[int(edit_)]) + ":  Enter to finish, Esc to cancel";
             t["typed"] = edit_target() + "_";
         }
         if (page() == kPageStart) {
             if (list_ == List::Local) view_local(v);
+            else if (list_ == List::Internet) view_internet(v);
             else view_home(v);
         } else if (page() == Bikes) view_bikes(v);
         else if (page() == Courses) view_courses(v);
@@ -855,19 +963,41 @@ private:
         const int near = int(lan_found_.size());
         v.list("home", {
             line("Create a Session", server_.empty() ? "Needs a relay server" : "Get a code to share", "Open a lobby and share its code. Codes need no port forwarding."),
-            line("Host by Address", "UDP port " + to_string(port_), "Open a lobby that others join by your address or on your network."),
+            line("Internet Lobbies", lobbies_text(), "The public lobbies open now."),
             line("Join with a Code", code_.empty() ? "Enter a code" : wire::format_code(wire::normalize_code(code_)), "Enter a session's code to join it.   Square: only edit it."),
-            line("Local Network", near == 0 ? "No lobby found" : near == 1 ? "1 lobby found" : to_string(near) + " lobbies found", "The lobbies open on your network."),
+            line("Local Network", near == 0 ? "No lobby found" : near == 1 ? "1 lobby found" : to_string(near) + " lobbies found", "The lobbies on your network, or a lobby hosted by address."),
             line("Join by Address", address_.empty() ? "Enter an address" : address_, "Enter a host's address to join it.   Square: only edit it."),
             line("Name", name_, "Your name as the others see it."),
             line("Relay", server_.empty() ? "None" : server_, "The relay server. Riders connect directly when they can, or through it."),
             line("Exit", "", "Back to the menus.")});
+    }
+    void view_internet(View& v) {
+        const std::string& error = directory_.error();
+        const int total = directory_.total();
+        face_list(v, "internet" + to_string(directory_.offset()), "Internet Lobbies", !internet_note_.empty() ? internet_note_ : !error.empty() ? error : to_string(total) + (total == 1 ? " public lobby on " : " public lobbies on ") + browsed_relay(), true, 0);
+        listed_ = directory_.found();
+        Lines rows;
+        for (const auto& l : listed_)
+            rows.push_back(line(l.name.empty() ? "Public lobby" : l.name, (l.track_name.empty() ? "" : l.track_name + "   ") + to_string(l.players.size()) + "/" + to_string(l.player_limit) + (l.racing ? " racing" : " waiting"), "Join this lobby."));
+        if (listed_.empty()) rows.push_back(line(error.empty() ? "No public lobbies found yet" : "Could not reach the public lobby list")), rows.back().enabled = false;
+        refresh_row_ = int(rows.size());
+        rows.push_back(line("Refresh the list", "", "Look on " + browsed_relay() + " again."));
+        if (more_lobbies()) rows.push_back(line("More lobbies", "", "The list's next page."));
+        v.list("rows", std::move(rows));
+    }
+    void act_internet(int i, const std::string& verb) {
+        if (verb != "press" || i < 0) return;
+        if (i < int(listed_.size())) return join_listed(DirectoryLobby(listed_[size_t(i)]));
+        if (i == refresh_row_) browse(0);
+        else if (i == refresh_row_ + 1 && more_lobbies()) browse(u16(directory_.offset() + RelayDirectory::kPageSize));
     }
     void view_local(View& v) {
         face_list(v, "local", "Local Network", "Lobbies on your network", true);
         Lines rows;
         for (const auto& f : lan_found_) rows.push_back(line(f.name + "'s lobby", to_string(f.players) + " of " + to_string(f.limit) + (f.open ? "" : ", racing"), "Join this lobby."));
         if (rows.empty()) rows.push_back(line("No lobby found on your network yet")), rows.back().enabled = false;
+        host_row_ = int(rows.size());
+        rows.push_back(line("Host by address", "UDP port " + to_string(port_), "Open a lobby that others join by your address or on your network."));
         v.list("rows", std::move(rows));
     }
 
@@ -889,7 +1019,7 @@ private:
         auto& t = v.text;
         const bool host = net_.is_host(), ready = my_ready(), edit = net_.in_lobby() && !ready;
         const auto* owner = net_.player(0);
-        t["page"] = "room", t["title"] = host || !owner ? std::string("Your Lobby") : owner->name + "'s Lobby";
+        t["page"] = "room", t["title"] = host ? (lobby_name_.empty() ? std::string("Your Lobby") : lobby_name_) : !joined_name_.empty() ? joined_name_ : owner ? owner->name + "'s Lobby" : "Lobby";
         std::string head = host ? "Hosting" : "Joined";
         if (!host && net_.rtt_ms() > 0) head += "   ping " + to_string(int(net_.rtt_ms())) + " ms";
         head += "   " + to_string(net_.players().size()) + " of " + to_string(online::kRiders) + " riders";
@@ -991,6 +1121,10 @@ private:
             ghosts.push_back(ms ? "Above " + to_string(ms) + " ms ping" : "Never");
         }
         Lines rows;
+        rows.push_back(line("Lobby name", host ? listed_name() : "Set by the host", note("Its name in the public list.")));
+        rows.back().enabled = host;
+        rows.push_back(pick_line("Lobby list", {"Public", "Private"}, host ? int(lobby_private_) : -1, note("Private: hidden from the public list, joined with the code only."), host));
+        if (!host) rows.back().value = "Set by the host";
         rows.push_back(pick_line("Ghost bikes", std::move(ghosts), ghost, note("Riders with a slow connection race as ghosts: nobody hits them."), host));
         if (ghost < 0) rows.back().value = "Above " + to_string(shown_ghost_ms()) + " ms ping";
         rows.push_back(pick_line("Boost", all(kBoost), rules.boost, note("Helps the riders behind catch up."), host));
@@ -1193,7 +1327,9 @@ private:
         }
         if (verb == "other") return;
         if (page() == kPageStart) {
-            if (list_ == List::Local && i < int(lan_found_.size())) extra_action(kLanRowId - i, 0);
+            if (list_ == List::Internet) act_internet(i, verb);
+            else if (list_ == List::Local && i >= 0 && i < int(lan_found_.size())) extra_action(kLanRowId - i, 0);
+            else if (list_ == List::Local && i == host_row_) start_action(kHostIp, false);
         } else if (page() == Bikes) act_bikes(i, verb, arg);
         else if (page() == Courses) {
             if (verb != "press" || !net_.is_host() || i < 0 || i >= int(courses_.size())) return;
@@ -1229,7 +1365,7 @@ private:
     }
     void face_back() {
         if (page() == kPageStart) {
-            if (list_ == List::Local) list_ = List::None;
+            if (list_ != List::None) list_ = List::None;
             else leaving_ = true;
         } else if (page() == kPageLobby) {
             if (list_ != List::None) list_ = List::None;
@@ -1249,7 +1385,10 @@ private:
     void act_home(int i, bool edit_only) {
         switch (i) {
         case HCreate: return start_action(kCreate, false);
-        case HHost: return start_action(kHostIp, false);
+        case HInternet:
+            browse(0);
+            list_ = List::Internet;
+            return;
         case HCode: return start_action(kJoinCode, edit_only);
         case HLocal: list_ = List::Local; return;
         case HAddress: return start_action(kJoinIp, edit_only);
@@ -1304,6 +1443,11 @@ private:
         if (i == RLimits) return form(Restrictions);
         if (i == RTires) return form(Tires);
         if (!net_.is_host() || !net_.in_lobby()) return;
+        if (i == RName) return begin_edit(Edit::LobbyName);
+        if (i == RList) {
+            lobby_private_ = step_to(verb, arg, lobby_private_, 2);
+            return remember();
+        }
         const auto set = [&](int row, int now, int count) {
             if (const int by = step_to(verb, arg, now, count) - now) row_action(row, by, false), remember();
         };
@@ -1357,7 +1501,7 @@ private:
 } // namespace
 
 void online_settings(App& app, PageRows& rows) {
-    const auto current = app.config().get("online", "server").value_or(default_relay());
+    const auto current = online::relay_server(app.config());
     std::vector<std::pair<std::string, std::string>> servers{{"", "None"}, {kOfferedServer, kOfferedServer}};
     if (!current.empty() && current != kOfferedServer) servers.emplace_back(current, current);
     rows.heading("Online battle");

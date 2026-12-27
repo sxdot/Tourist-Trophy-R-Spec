@@ -45,7 +45,7 @@ endforeach()
 # Change the shared include path when the set changes, so an incremental
 # build cannot mix two layouts of e.g. StreamPlayer in the same binary.
 set(tt_headers "")
-foreach(patch IN ITEMS input audio sound_index course signal_script signal tooltip pss movie tyre_smoke online_session)
+foreach(patch IN ITEMS input audio sound_index course signal_script signal tooltip own_picture pss movie tyre_smoke online_session)
     file(STRINGS "${CMAKE_CURRENT_LIST_DIR}/${patch}.patch" headers REGEX "^--- a/.*[.]h$")
     list(APPEND tt_headers "${patch}" ${headers})
 endforeach()
@@ -97,6 +97,7 @@ function(tt_component folder patch)
     set(tt_core "${tt_core}" PARENT_SCOPE)
 endfunction()
 tt_component(menu tooltip runtime.h game.h)
+tt_component(menu own_picture project.h project.cpp)
 tt_component(input input key_config.h key_config.cpp player_controls.h player_controls.cpp race_input.cpp race_feedback.h race_feedback.cpp)
 tt_component(audio audio car_sound.h car_sound.cpp course_sound.h course_sound.cpp race_sound.h race_sound.cpp
     app_sound.h app_sound.cpp menu_sound.h sound_driver.h sound_driver.cpp stream_voices.h stream_voices.cpp
@@ -199,7 +200,8 @@ endif()
 set(GT4R_VERSION "0.1.1")
 configure_file("${CMAKE_SOURCE_DIR}/cmake/gt4r_version.h.in" "${tt_overlay}/gt4r_version.h" @ONLY)
 file(GLOB tt_native CONFIGURE_DEPENDS "${tt_root}/src/game/*.cpp" "${tt_root}/src/rspec/*.cpp")
-add_library(tt_online STATIC "${tt_root}/src/online/lobby.cpp" "${tt_root}/src/online/race.cpp")
+add_library(tt_online STATIC "${tt_root}/src/online/lobby.cpp" "${tt_root}/src/online/race.cpp"
+    "${tt_root}/src/online/relay_directory.cpp" "${tt_root}/src/online/relay_setting.cpp")
 target_include_directories(tt_online PRIVATE "${tt_overlay}")
 target_link_libraries(tt_online PUBLIC tt_physics)
 # Use the shared menus and course picker directly. Only the bike-specific
