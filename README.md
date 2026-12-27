@@ -2,6 +2,12 @@
   <img src="packaging/logo.webp" width="420" alt="Tourist Trophy R-Spec logo">
 </p>
 
+<p align="center">
+  <a href="https://www.buymeacoffee.com/sxdot"><img src="https://www.gtmods.site/coffee.svg" alt="Buy me a coffee" height="50"></a>
+  <a href="https://cash.app/$DylanHarkleroad4"><img src="https://img.shields.io/badge/Cash_App-$DylanHarkleroad4-00D64F?style=for-the-badge&logo=cashapp&logoColor=white" alt="Cash App" height="50"></a>
+  <a href="https://venmo.com/u/DHarkleroad"><img src="https://img.shields.io/badge/Venmo-@DHarkleroad-008CFF?style=for-the-badge&logo=venmo&logoColor=white" alt="Venmo" height="50"></a>
+</p>
+
 # Tourist Trophy R-Spec
 
 [**Downloads**](https://github.com/sxdot/Tourist-Trophy-R-Spec/releases) ·
@@ -111,6 +117,15 @@ and event. You can find the build revisions with `ttr --version`.
 
 Keep original game code, disc images, extracted assets, memory dumps and save files out of
 issues and pull requests.
+
+## Support the project
+
+If you enjoy Tourist Trophy R-Spec, you can support it through Buy Me a Coffee, Cash App or Venmo.
+Contributions help cover the online relay server and continued development.
+
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy_Me_a_Coffee-Support_the_project-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=000000)](https://www.buymeacoffee.com/sxdot)
+[![Cash App](https://img.shields.io/badge/Cash_App-$DylanHarkleroad4-00D64F?style=for-the-badge&logo=cashapp&logoColor=white)](https://cash.app/$DylanHarkleroad4)
+[![Venmo](https://img.shields.io/badge/Venmo-@DHarkleroad-008CFF?style=for-the-badge&logo=venmo&logoColor=white)](https://venmo.com/u/DHarkleroad)
 
 ## License
 
