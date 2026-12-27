@@ -1,4 +1,6 @@
-<img src="packaging/icon.png" align="right" width="96" alt="">
+<p align="center">
+  <img src="packaging/logo.webp" width="420" alt="Tourist Trophy R-Spec logo">
+</p>
 
 # Tourist Trophy R-Spec
 

@@ -118,9 +118,9 @@ def desktop_bundle(build, version, commits, staging, xr):
     if xr:
         shutil.copy2(TREES["GT3"] / "third_party/openxr/LICENSE", folder / "LICENSE-OpenXR.txt")
     shutil.copy2(ROOT / "packaging/recomplauncher.json", folder)
-    # Keep the README icon available when reading the extracted guide offline.
+    # Keep the README logo available when reading the extracted guide offline.
     (folder / "packaging").mkdir()
-    shutil.copy2(ROOT / "packaging/icon.png", folder / "packaging")
+    shutil.copy2(ROOT / "packaging/logo.webp", folder / "packaging")
     (folder / "VERSION.txt").write_text(report + "\n", encoding="utf-8")
     shutil.copy2(ROOT / "LICENSE", folder)
     # Keep player guides readable offline and send source links to the matching release.
