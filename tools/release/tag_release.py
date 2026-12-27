@@ -1,4 +1,4 @@
-"""Create a draft once, then append a late Mac package on a rerun of the same tag."""
+"""Create a draft once, then append late Apple packages on a rerun of the same tag."""
 
 import hashlib
 import json
@@ -8,13 +8,12 @@ from pathlib import Path
 import subprocess
 import sys
 
-from release_gate import api, package_jobs
+from release_gate import LATE as LATE_JOBS, api, package_jobs
 
-MAC = "tt-rspec-macos-arm64.zip"
+LATE = set(LATE_JOBS.values())
 REQUIRED = {"tt-rspec-windows-x64.zip", "tt-rspec-windows-x64-vr.zip", "tt-rspec-linux-x86_64.tar.gz",
             "tt-rspec-linux-x86_64.AppImage", "tt-rspec-linux-arm64-vr.tar.gz", "tt-rspec-linux-arm64-vr.AppImage",
-            "tt-rspec-source.tar.gz", "tt-rspec-android.apk", "tt-rspec-quest.apk",
-            "tt-rspec-ios-unsigned.ipa"}
+            "tt-rspec-source.tar.gz", "tt-rspec-android.apk", "tt-rspec-quest.apk"}
 SUMS = "SHA256SUMS"
 
 
@@ -23,7 +22,7 @@ def digest(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
-def prepare(directory, tag, mac_ready):
+def prepare(directory, tag, late):
     if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag):
         raise SystemExit("Expected a vX.Y.Z tag.")
     prefix = f"tt-rspec-{tag[1:]}-"
@@ -32,14 +31,12 @@ def prepare(directory, tag, mac_ready):
             raise SystemExit(f"Unexpected or empty artifact: {path}")
         path.rename(directory / ("tt-rspec-" + path.name.removeprefix(prefix)))
     files = {path.name for path in directory.iterdir()}
-    required = REQUIRED | ({MAC} if mac_ready else set())
+    required = REQUIRED | late
     if files != required:
         raise SystemExit(f"Unexpected package set for {tag}: {sorted(files)}")
     sums = "".join(f"{digest(directory / name)}  {name}\n" for name in sorted(files))
     (directory / SUMS).write_text(sums)
     print(sums, end="")
-    if not mac_ready:
-        print("::warning::Mac package pending GitHub capacity. Re-run the Mac package job on this tag to add it.")
 
 
 def existing_assets(repo, tag):
@@ -71,13 +68,13 @@ def finish(directory, repo, tag, sha):
     # Never replace a shipped binary or change notes, publication state, or the tag. Check
     # the other assets against the exact bytes from this run before updating SHA256SUMS.
     local = {p.name: "sha256:" + digest(p) for p in directory.iterdir()}
-    if (existing.keys() - {SUMS, MAC} != local.keys() - {SUMS, MAC}
-            or any(local.get(name) != value for name, value in existing.items() if name != SUMS)):
+    if (existing.keys() - {SUMS} - LATE != local.keys() - {SUMS} - LATE
+            or any(local[name] != value for name, value in existing.items() if name != SUMS and name in local)):
         raise SystemExit("Release assets differ from this run. Refusing to modify the release.")
-    if MAC not in local:
-        return
-    if MAC not in existing:
-        subprocess.run(["gh", "release", "upload", tag, directory / MAC, "--repo", repo], check=True)
+    if (existing.keys() & LATE) - local.keys():
+        raise SystemExit("The release has a package this run lacks. Refusing to modify the release.")
+    for name in sorted((local.keys() & LATE) - existing.keys()):
+        subprocess.run(["gh", "release", "upload", tag, directory / name, "--repo", repo], check=True)
     # Retrying after an interrupted upload also repairs a stale or missing manifest.
     if existing.get(SUMS) != local[SUMS]:
         subprocess.run(["gh", "release", "upload", tag, directory / SUMS, "--repo", repo, "--clobber"],
@@ -89,7 +86,7 @@ if __name__ == "__main__":
     tag = os.environ["GITHUB_REF_NAME"]
     if sys.argv[1] == "prepare":
         jobs = api(repo, f"actions/runs/{os.environ['GITHUB_RUN_ID']}/jobs?per_page=100")["jobs"]
-        prepare(Path("assets"), tag, package_jobs(repo, jobs))
+        prepare(Path("assets"), tag, package_jobs(jobs))
     elif sys.argv[1] == "finish":
         finish(Path("assets"), repo, tag, os.environ["GITHUB_SHA"])
     else:

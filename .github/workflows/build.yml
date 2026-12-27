@@ -207,11 +207,11 @@ jobs:
 
   release:
     needs: [desktop, android, ios]
-    # A hosted Mac acquisition failure can cancel a matrix row. Verify each job
-    # and the complete asset list before creating or updating a release.
+    # The Mac and iOS packages can be added later. The script verifies each job and
+    # the complete asset list before creating or updating a release.
     if: >-
       always() && github.event_name == 'push' &&
-      needs.android.result == 'success' && needs.ios.result == 'success' && needs.desktop.result != 'skipped'
+      needs.android.result == 'success' && needs.desktop.result != 'skipped'
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -238,7 +238,7 @@ jobs:
         if: ${{ !github.event.repository.private }}
         with:
           subject-path: assets/tt-rspec-*
-      - name: Create a draft or add a late Mac ZIP
+      - name: Create a draft or add late Apple packages
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 tools/release/tag_release.py finish

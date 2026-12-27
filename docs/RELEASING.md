@@ -9,8 +9,8 @@ Manual desktop builds and mobile playtests produce workflow artifacts. Only a
    repositories. In a fresh clone, run `git submodule update --init --depth 1` and
    `git submodule status`. Keep the two pins unchanged throughout a release.
 2. Enable GitHub Actions and allow the workflow to create drafts and attestations.
-   Adding a Mac package after publication requires mutable releases. If releases are
-   immutable, collect the Mac ZIP while the release is still a draft.
+   Adding an Apple package after publication requires mutable releases. If releases are
+   immutable, collect both while the release is still a draft.
 3. Set the Actions secrets `TTR_KEYSTORE_BASE64` and `TTR_KEYSTORE_PASSWORD` to the
    base64-encoded production keystore and its password. Use the alias `ttr` and the same
    password for the key. Keep an offline backup for future updates. See
@@ -30,15 +30,9 @@ Attestations need a public repository: a private one skips them.
 Review the draft's release notes and `SHA256SUMS` before publishing. Verify a download with
 `gh attestation verify <file> --repo <owner>/<repository> --source-ref refs/tags/vX.Y.Z`.
 
-Confirm local Mac tests passed before publishing. The tag's **desktop (macos-arm64)**
-job builds, verifies and attests the Mac package. No separate macOS test job needs
-to finish. The **ios** job packages the unsigned app and is required.
-Only a confirmed GitHub Mac capacity shortage can defer the Mac ZIP. The
-workflow requires a runner acquisition error, a capacity notice and no assigned runner or
-executed steps. Queued package jobs wait. Other package failures block the draft.
-
-If the ZIP is pending, review the warning in the release job. You can publish the other
-files first. Re-run **desktop (macos-arm64)** on the original tag run. The dependent
-release job checks the tag and existing files, adds the attested ZIP and updates
+The macOS ZIP and the unsigned iOS IPA can join a release later. Every other package is
+required. If either is missing, the release job names it in a warning and drafts the
+release without it. Re-run **desktop (macos-arm64)** or **ios** on the original tag run.
+The dependent release job checks the tag and existing files, adds the package and updates
 `SHA256SUMS`. It preserves release notes and existing binaries. If only the checksum
 upload failed, re-run **release** alone.

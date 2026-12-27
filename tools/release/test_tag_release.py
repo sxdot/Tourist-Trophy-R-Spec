@@ -12,52 +12,27 @@ import release_gate as gate
 import tag_release as release
 
 
-def unassigned(name):
-    return dict(id=1, name=name, conclusion="cancelled", runner_id=0, runner_name="",
-                labels=["macos-15"], steps=[])
-
-
-SHORTAGE = [dict(annotation_level="failure", message=gate.NO_RUNNER),
-            dict(annotation_level="notice", message=gate.CAPACITY)]
-
-
 class GateTests(unittest.TestCase):
-    def test_mac_package_is_the_only_mac_requirement(self):
-        jobs = [dict(name=n, conclusion="success") for n in gate.REQUIRED]
-        test = dict(name="desktop (macos-15)", status="queued", conclusion=None)
-        package = unassigned(gate.MAC_PACKAGE)
-        self.assertTrue(gate.package_jobs("repo", jobs + [test, package | dict(conclusion="success")]))
-        with self.assertRaises(SystemExit):
-            gate.package_jobs("repo", jobs + [test | dict(conclusion="success"), package | dict(conclusion=None)])
+    def setUp(self):
+        self.enterContext(contextlib.redirect_stdout(io.StringIO()))
 
-
-    @patch.object(gate, "api", return_value=SHORTAGE)
-    def test_tag_jobs(self, api):
+    def test_only_apple_packages_can_be_late(self):
         jobs = [dict(name=n, conclusion="success") for n in gate.REQUIRED]
-        with self.assertRaises(SystemExit):
-            gate.package_jobs("repo", jobs)
-        jobs.append(unassigned(gate.MAC_PACKAGE))
-        self.assertFalse(gate.package_jobs("repo", jobs))
-        jobs[-1]["conclusion"] = "success"
-        self.assertTrue(gate.package_jobs("repo", jobs))
+        self.assertEqual(gate.package_jobs(jobs), set())
+        for name, file in gate.LATE.items():
+            for state in (None, "failure", "cancelled", "skipped"):
+                self.assertEqual(gate.package_jobs(jobs + [dict(name=name, conclusion=state)]), set())
+            self.assertEqual(gate.package_jobs(jobs + [dict(name=name, conclusion="success")]), {file})
+
+    def test_every_other_job_is_required(self):
+        jobs = [dict(name=n, conclusion="success") for n in gate.REQUIRED]
         for idx in range(len(jobs)):
-            failed = jobs.copy()
-            failed[idx] = jobs[idx] | {"conclusion": "failure", "runner_id": 24, "labels": ["macos-15"]}
             with self.assertRaises(SystemExit):
-                gate.package_jobs("repo", failed)
+                gate.package_jobs(jobs[:idx] + jobs[idx + 1:])
+            for state in (None, "failure", "cancelled", "skipped"):
+                with self.assertRaises(SystemExit):
+                    gate.package_jobs(jobs[:idx] + [jobs[idx] | dict(conclusion=state)] + jobs[idx + 1:])
 
-    @patch.object(gate, "api", return_value=SHORTAGE)
-    def test_no_exemption_for_other_cancellations_or_failures(self, api):
-        job = unassigned(gate.MAC_PACKAGE)
-        for change in [dict(steps=[{"conclusion": "failure"}]), dict(runner_id=25),
-                       dict(runner_name="studio"), dict(labels=["self-hosted", "tt-rspec-macos"]),
-                       dict(conclusion=None), dict(conclusion="skipped")]:
-            self.assertFalse(gate.capacity_only("repo", job | change))
-        api.assert_not_called()
-        for annotations in ([], SHORTAGE[:1], SHORTAGE[1:], SHORTAGE + [
-                dict(annotation_level="failure", message="Build failed")]):
-            api.return_value = annotations
-            self.assertFalse(gate.capacity_only("repo", job))
 
 class ReleaseTests(unittest.TestCase):
     def setUp(self):
@@ -69,46 +44,48 @@ class ReleaseTests(unittest.TestCase):
         self.existing = self.enterContext(patch.object(release, "existing_assets", return_value=None))
         self.run = self.enterContext(patch.object(release.subprocess, "run"))
 
-    def packages(self, name, mac, omit=None):
+    def packages(self, name, late, omit=None):
         directory = self.root / name
         directory.mkdir()
-        files = release.REQUIRED | ({release.MAC} if mac else set())
+        files = release.REQUIRED | late
         for file in files - {omit}:
             (directory / file.replace("tt-rspec-", "tt-rspec-0.1.0-")).write_text(file)
-        release.prepare(directory, "v0.1.0", mac)
+        release.prepare(directory, "v0.1.0", late)
         return directory
 
     def finish(self, directory):
         release.finish(directory, "owner/repo", "v0.1.0", "abc")
 
     def test_draft_then_append_and_retry(self):
-        partial = self.packages("first", False)
+        partial = self.packages("first", set())
         (self.root / "RELEASE.md").write_text("# Tourist Trophy R-Spec 0.1.0\n")
         with contextlib.chdir(self.root):
             self.finish(partial)
         create = self.run.call_args.args[0]
         self.assertEqual(create[:4], ["gh", "release", "create", "v0.1.0"])
         self.assertIn("--draft", create)
-        self.assertNotIn(release.MAC, (partial / release.SUMS).read_text())
+        for late in release.LATE:
+            self.assertNotIn(late, (partial / release.SUMS).read_text())
         existing = {p.name: "sha256:" + release.digest(p) for p in partial.iterdir()}
         self.existing.return_value = existing
         self.run.reset_mock()
         self.finish(partial)
         self.run.assert_not_called()
 
-        complete = self.packages("retry", True)
+        complete = self.packages("retry", release.LATE)
         self.finish(complete)
         uploads = [call.args[0] for call in self.run.call_args_list]
-        self.assertEqual([cmd[4].name for cmd in uploads], [release.MAC, release.SUMS])
+        self.assertEqual([cmd[4].name for cmd in uploads], [*sorted(release.LATE), release.SUMS])
         self.assertNotIn("--clobber", uploads[0])
-        self.assertIn("--clobber", uploads[1])
+        self.assertNotIn("--clobber", uploads[1])
+        self.assertIn("--clobber", uploads[2])
         for line in (complete / release.SUMS).read_text().splitlines():
             checksum, name = line.split()
             self.assertEqual(checksum, hashlib.sha256(name.encode()).hexdigest())
 
-        # The Mac upload finished but the manifest update was interrupted.
+        # The late uploads finished but the manifest update was interrupted.
         self.run.reset_mock()
-        existing[release.MAC] = "sha256:" + release.digest(complete / release.MAC)
+        existing.update({n: "sha256:" + release.digest(complete / n) for n in release.LATE})
         self.finish(complete)
         self.run.assert_called_once()
         self.assertEqual(self.run.call_args.args[0][4], complete / release.SUMS)
@@ -116,6 +93,8 @@ class ReleaseTests(unittest.TestCase):
         existing[release.SUMS] = "sha256:" + release.digest(complete / release.SUMS)
         self.finish(complete)
         self.run.assert_not_called()
+        with self.assertRaises(SystemExit):
+            self.finish(partial)
 
     def test_playtest_and_incorrect_versions_refused(self):
         for name in ("tt-rspec-0.1.0-android-playtest.apk", "tt-rspec-0.2.0-quest.apk"):
@@ -123,13 +102,13 @@ class ReleaseTests(unittest.TestCase):
             directory.mkdir()
             (directory / name).write_text("wrong")
             with self.assertRaises(SystemExit):
-                release.prepare(directory, "v0.1.0", False)
+                release.prepare(directory, "v0.1.0", set())
 
     def test_missing_artifacts_changed_binaries_and_moved_tag(self):
-        for file in (release.MAC, "tt-rspec-windows-x64.zip", "tt-rspec-quest.apk"):
+        for file in (*release.LATE, "tt-rspec-windows-x64.zip", "tt-rspec-quest.apk"):
             with self.assertRaises(SystemExit):
-                self.packages(file, True, omit=file)
-        directory = self.packages("complete", True)
+                self.packages(file, release.LATE, omit=file)
+        directory = self.packages("complete", release.LATE)
         self.existing.return_value = {n: "sha256:wrong" for n in release.REQUIRED}
         with self.assertRaises(SystemExit):
             self.finish(directory)
