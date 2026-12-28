@@ -8,6 +8,7 @@
 #include "tt/bike_driver.h"
 #include "gt4r/sim/collide.h"
 #include "gt4r/sim/rules_input.h"
+#include <functional>
 
 namespace tt::motion {
 using PadFrame = gt4r::sim::rules::PadFrame;
@@ -83,6 +84,9 @@ struct Field {
     std::vector<gt4r::sim::collide::Hit> hits;
     RaceLimits penalties{};
     bool judging=false, pursuit=false;
+    bool side_by_side=true; // a large grid's bikes on several threads. The result is the same either way
+    // work(i) for every bike, side by side in a grid of more than six. It may write to bike i alone.
+    void each(const std::function<void(size_t)>& work) const;
     void course(const gt4r::course::AiData& data);
     void rebuild();
     void reset(size_t index,const ContactPose* pose=nullptr);

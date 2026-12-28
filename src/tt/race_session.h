@@ -177,7 +177,6 @@ public:
     std::array<timing::Split,16> splits;
     timing::LapTimes fastest;
     Rules rules;
-    bool side_by_side=true; // a large grid's riders on several threads. The result is the same either way
     SignalBoard signals;
     std::vector<Entry> entries;
     std::vector<bool> cpu;

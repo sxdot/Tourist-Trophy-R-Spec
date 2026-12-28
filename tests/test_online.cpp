@@ -422,7 +422,7 @@ void full_room(gt4r::Disc& image, gt4r::db::SpecDb& db, const tt::game::Catalog&
     };
     check(all([](const Peer& p) { return p.match->seats.size() == kRiders && p.match->humans == kPlayers; }), "CPU bikes missing");
     // One copy moves its riders in turn: the others' threads have to give the same race, and the same riders.
-    peers[1]->world->side_by_side = false;
+    peers[1]->world->field.side_by_side = false;
     drive(150);
     for (size_t i = 0; i < size_t(kRiders); ++i) {
         const auto& a = host.world->pose(i).riding.pose.values;

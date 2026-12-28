@@ -8,8 +8,10 @@
 #include "gt4r/base/program_random.h"
 #include "gt4r/race/posture_math.h"
 #include "base/ee_math.h"
+#include "base/parallel_for.h"
 
 #include <algorithm>
+#include <exception>
 
 namespace tt::motion {
 namespace collide=gt4r::sim::collide;
@@ -576,25 +578,40 @@ void Field::near() {
     }
 }
 
+void Field::each(const std::function<void(size_t)>& work) const {
+    std::array<std::exception_ptr,Pairs::kCars> failed{};
+    gt3r::parallel_for(bikes.size(),side_by_side && bikes.size()>6?4:1,[&](size_t i) {
+        try {work(i);}
+        catch(...) {failed.at(i)=std::current_exception();}
+    });
+    for(const auto& e:failed)if(e)std::rethrow_exception(e);
+}
+
 void Field::tick(std::span<const PadFrame> frames) {
     if(frames.size()!=bikes.size() || bodies.size()!=bikes.size()) throw gt3r::FormatError("Incomplete race inputs");
     // 2F24E4 finishes 2EC158 for the whole grid before the later
     // force passes change F+55C. A following driver reads that earlier
     // speed at 432AC0 even when the leader has a lower slot number.
     std::array<F,Pairs::kCars> speed{};
-    for(size_t i=0;i<bikes.size();++i)speed.at(i)=bikes[i].state(0x55c);
-    for(size_t i=0;i<bikes.size();++i) {
+    std::array<F,Pairs::kCars> contact{};
+    for(size_t i=0;i<bikes.size();++i)speed.at(i)=bikes[i].state(0x55c),contact.at(i)=bikes[i].driver(0x44);
+    each([&](size_t i) {
         auto& b=bikes[i];
         const auto id=b.driver.bytes[0x51];
         const auto& body=bodies[i];
         DriverFrame x{lines,ground,int(steps*50/3),body.front!=0,body.rear!=0,{},{}};
-        if(id<bikes.size()) x.leader_speed=speed[id],x.leader_contact=bikes[id].driver(0x44);
+        if(id<bikes.size()) x.leader_speed=speed[id],x.leader_contact=contact[id];
         b.prepare(frames[i],length,lines.has(b.driver.bytes[0x1c])?&x:nullptr);
-    }
+    });
     integrate();
     near();
-    for(auto& b:bikes) {
+    each([&](size_t i) {
+        auto& b=bikes[i];
         b.track(ground);
+        // 2F29D4 skips the entire station query when wheel 0 missed.
+        if (!b.state.bytes[0x750]) b.distance(ground);
+    });
+    for(auto& b:bikes) {
         if(b.patch.notify) {
             auto& player=bikes.front().state;
             player.byte(0x4d3,player.bytes[0x4d3]|1);
@@ -607,8 +624,6 @@ void Field::tick(std::span<const PadFrame> frames) {
             s.put(w+0xc0,noise.wheels[i].displacement);
             s.put(w+0xc4,noise.wheels[i].velocity);
         }
-        // 2F29D4 skips the entire station query when wheel 0 missed.
-        if (!s.bytes[0x750]) b.distance(ground);
         auto delta=s(0x4c4)-s(0x908);
         if(delta>F(length*.5f)) delta=s(0x4c4)-(s(0x908)+F(length));
         if(delta<F(length*-.5f)) delta=(s(0x4c4)+F(length))-s(0x908);
