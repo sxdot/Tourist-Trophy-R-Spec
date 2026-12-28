@@ -22,6 +22,7 @@
 #include "app/camera_editor.h"
 #include "tt/race_device.h"
 #include "tt/menu_draw.h"
+#include "tt/mod_course.h"
 #include "gt4r/race/picture_scale.h"
 #include "gt4r/race/replay_script.h"
 #include "game/ride_controls.h"
@@ -616,7 +617,7 @@ class Race final:public TrackScreen {
                 else {
                     gear={};
                     static constexpr const char* suits[]{"pdi_0007","pdi_0008","pdi_0009","pdi_0010","pdi_0011","pdi_0012"};
-                    gear.suit=suits[list.size()];
+                    gear.suit=suits[list.size()%std::size(suits)];
                 }
             }
             b.start.form=gear.form;
@@ -637,7 +638,7 @@ class Race final:public TrackScreen {
                 if(offer.grid.empty() && offer.opponents>0) {
                     for(auto i:db->opponents(db->bike(offer.model),offer.opponents))offer.grid.push_back(db->bikes[i].model);
                 }
-                for(const auto& model:offer.grid)if(list.size()<4)add(model,false);
+                for(const auto& model:offer.grid)if(list.size()<size_t(tt::race::kMaxField))add(model,false);
             }
         }
         if(!offer.event.empty() && int(list.size())!=db->events.event(offer.event).data.grid)
@@ -682,6 +683,8 @@ class Race final:public TrackScreen {
         auto logo=app.vfs()->read("piece/crs_logo/"+offer.track+".img");
         if(!logo && offer.track.starts_with("tt_"))logo=app.vfs()->read("piece/crs_logo/"+offer.track.substr(3)+".img");
         if(logo)hud.hud().set_course_logo(*logo);
+        else if(auto art=tt::mods::course_picture(*app.db(),[&](const std::string& path){return app.vfs()->read(path);},"piece/crs_logo/"+offer.track+".img"))
+            hud.hud().set_course_logo(*art);
         restart();
     }
 

@@ -1,6 +1,7 @@
 #pragma once
 #include "game/race_ui.h"
 #include "game/visual.h"
+#include "game/standings.h"
 #include "tt/race_result.h"
 #include "gt4r/race/license_trophy.h"
 #include "gt4r/race/race_flow.h"
@@ -25,6 +26,9 @@ class Results {
     std::string action;
     tt::race::TestBoard test;
     bool school=false,challenge=false,championship=false,first_round=false;
+    bool table=false; // more riders than the disc's page has rows for
+    std::string course;
+    gt3r::UiRect next;
     int phase=0;
     HudState goals;
     std::unique_ptr<render::View3D> view;
@@ -40,7 +44,7 @@ class Results {
 public:
     Results(App&,RaceHud&,const tt::race::Session&,const Ride&,const std::vector<const Bike*>&);
     bool is_test()const{return school || challenge;}
-    bool has_movie()const{return bool(player);}
+    bool has_movie()const{return bool(player);} // of a test
     bool orbit()const{return test.orbit;}
     int grade()const{return test.grade;}
     bool test_exit(gt3r::u32 edges){return challenge && test.step(edges);}

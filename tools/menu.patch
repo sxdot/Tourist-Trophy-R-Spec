@@ -1,6 +1,6 @@
 --- a/layout.cpp
 +++ b/layout.cpp
-@@ -196,6 +196,8 @@ struct Copies {
+@@ -196,6 +196,8 @@
          const std::string path = above.empty() ? part.name() : above + "::" + part.name();
          parts.emplace(path, &part);
          for (const Widget& c : part.children()) add(c, path);
@@ -9,7 +9,7 @@
      }
      void resolve(Widget& w) const {
          for (Property& p : w.properties)
-@@ -208,8 +210,24 @@ struct Copies {
+@@ -208,8 +210,24 @@
              return;
          }
          w.prototype = path, w.type = it->second->type;
@@ -35,7 +35,7 @@
      }
  };
 
-@@ -269,8 +287,12 @@ std::optional<Rgba> Widget::color(std::string_view property) const {
+@@ -273,8 +291,12 @@
 
  std::vector<Rgba> Widget::colors(std::string_view property) const {
      std::vector<Rgba> v;
@@ -51,7 +51,7 @@
 
 --- a/widgets.cpp
 +++ b/widgets.cpp
-@@ -123,6 +123,8 @@ bool one_of(const std::string& type, std::initializer_list<const char*> names) {
+@@ -123,6 +123,8 @@
 
  } // namespace
 
@@ -60,7 +60,7 @@
  bool is_select_box(const LiveWidget& w) { return w.is("SelectBox") || w.is("SelectBar"); }
 
  // ---------------------------------------------------------------------------------------------
-@@ -145,6 +147,8 @@ std::shared_ptr<LiveWidget> LiveWidget::build(const Widget& layout, const std::s
+@@ -145,6 +147,8 @@
      if (layout.number("active") != 0) w->state |= kActive;
      if (layout.number("insensitive") != 0) w->state |= kInsensitive;
      if (parent && !w->name.empty()) parent->define(w->name, Value::of(Kind::Module, w));
@@ -69,7 +69,7 @@
      for (const Widget& c : layout.children()) w->children.push_back(build(c, w, runtime));
      // The online public test's projects keep the panels their pages share in one more widget, `project_component` (an
      // MComponent named "MComponent"): the scripts reach them as <Project>::MComponent::<panel>.
-@@ -159,8 +163,9 @@ std::shared_ptr<LiveWidget> LiveWidget::build(const Widget& layout, const std::s
+@@ -159,8 +163,9 @@
      // name goes with it. The online public test's program looks the key up again in the page the
      // face has come to (mTextFace::vf62, 0x3BA140 in SCUS-97436): there only a face's own
      // `localized_text_page` goes with it, and a label copied from a template page shows its key.
@@ -81,7 +81,7 @@
          const std::string page = w->name;
          std::function<void(LiveWidget&)> mark = [&](LiveWidget& x) {
              if (x.data.has("key") && !x.data.has("key_page")) x.data.properties.push_back(Property{"key_page", "string", {page}, {}, {}, false});
-@@ -211,6 +216,7 @@ std::shared_ptr<LiveWidget> LiveWidget::copy() const {
+@@ -211,6 +216,7 @@
      // The script's functions and values; the children are copied below.
      for (const auto& [n, cell] : members)
          if (!cell->value.as<LiveWidget>()) w->members[n] = std::make_shared<script::Variable>(cell->value);
@@ -89,7 +89,7 @@
      for (const auto& c : children) w->append(c->copy());
      return w;
  }
-@@ -333,7 +339,7 @@ void LiveWidget::set_state(int bit, bool on) {
+@@ -333,7 +339,7 @@
 
  bool LiveWidget::is_composite() const {
      return !one_of(data.type, {"ImageFace", "TextFace", "ColorFace", "FrameImageFace", "ToolTipFace", "ColorChipFace", "ModelFace", "InputTextFace",
@@ -98,7 +98,7 @@
                                 "ProgressFace", "EyetoyFace", "LoggerFace", "RaceCourseMapFace", "PhotoViewFace", "BlurFace", "VirtualFace"});
  }
 
-@@ -384,11 +390,35 @@ Value LiveWidget::get(const std::string& n) const {
+@@ -384,11 +390,35 @@
      if (p->type == "string") return Value::string(p->values[0]);
      if (p->values.size() == 1) return float_attribute(n) ? Value::number(number_value(p->values[0]).as_float()) : number_value(p->values[0]);
      std::vector<Value> out;
@@ -134,7 +134,7 @@
      if (n == "active" || n == "insensitive") {
          set_state(n == "active" ? kActive : kInsensitive, v.truthy());
          set_property(n, Value::integer(v.truthy()));
-@@ -460,6 +490,20 @@ void LiveWidget::set_property(const std::string& n, const Value& v) {
+@@ -460,6 +490,20 @@
      }
  }
 
@@ -155,7 +155,7 @@
  LiveWidget* LiveWidget::page() {
      LiveWidget* w = this;
      while (w && w->data.type != "RootWindow") w = w->parent_widget();
-@@ -524,8 +568,9 @@ W widget_arg(Args a, size_t skip = 0) {
+@@ -524,8 +568,9 @@
  // MWidget's and MComposite's members (the program's tables at 0x258670 and 0x205C80).
  std::shared_ptr<script::Reference> common_member(const W& w, const std::string& n) {
      auto fn = [&](script::NativeFunction f) { return constant(Vm::native(n, std::move(f))); };
@@ -178,7 +178,7 @@
 
  #include <algorithm>
  #include <cmath>
-@@ -18,6 +20,7 @@ namespace {
+@@ -18,6 +20,7 @@
 
  struct Actor : Object {
      std::weak_ptr<LiveWidget> widget;
@@ -186,7 +186,7 @@
      using Object::Object;
      virtual void step() = 0;
      virtual void rewind() {}
-@@ -35,11 +38,32 @@ struct FadeActor : Actor {
+@@ -35,11 +38,32 @@
      bool out = false, repeat = false, done = false;
 
      using Actor::Actor;
@@ -223,7 +223,7 @@
      }
      // The end the value runs to, past the source or the destination by the overshoot.
      float end(bool to_destination, float over) const {
-@@ -49,8 +73,8 @@ struct FadeActor : Actor {
+@@ -49,8 +73,8 @@
      }
      void warp() {
          // The program's warp reads the other end's overshoot than its update does.
@@ -233,7 +233,7 @@
      }
      void step() override {
          if (done) return;
-@@ -62,11 +86,11 @@ struct FadeActor : Actor {
+@@ -62,11 +86,11 @@
              if (repeat) out = !out;
              else done = true;
          }
@@ -247,7 +247,7 @@
      }
  };
 
-@@ -174,39 +198,22 @@ void set_rect(LiveWidget& w, const Rect& r) {
+@@ -174,39 +198,22 @@
      w.set_property("w", Value::number(r.w)), w.set_property("h", Value::number(r.h));
  }
 
@@ -299,7 +299,7 @@
      }
  };
 
-@@ -567,6 +574,8 @@ struct Watcher : Object {
+@@ -567,6 +574,8 @@
 
  } // namespace
 
@@ -308,7 +308,7 @@
  void attach_actor(LiveWidget& w, const Value& value) {
      const auto actor = value.as<Actor>();
      w.actor = actor;
-@@ -579,9 +588,8 @@ void attach_actor(LiveWidget& w, const Value& value) {
+@@ -579,9 +588,8 @@
  void step_actor(script::Heap& actor) {
      if (auto* a = dynamic_cast<Actor*>(&actor)) {
          const auto w = a->widget.lock();
@@ -320,7 +320,7 @@
      }
  }
 
-@@ -692,6 +700,16 @@ void install_actor_natives(Runtime& rt, script::Module& menu) {
+@@ -692,6 +700,16 @@
          act->destination[2] = act->destination[3] = arg_number(a, 3, 1);
          MoveActor* p = act.get();
          common_methods(act);
@@ -337,7 +337,7 @@
          act->method("warp", [p](Vm&, const Value&, Args) {
              p->warp();
              return Value{};
-@@ -734,18 +752,41 @@ void install_actor_natives(Runtime& rt, script::Module& menu) {
+@@ -734,18 +752,41 @@
          act->angle = act->source;
          RotateActor* p = act.get();
          common_methods(act);
@@ -383,17 +383,18 @@
          flag_field(*act, "flip", &p->flip);
 --- a/game_natives.cpp
 +++ b/game_natives.cpp
-@@ -9,6 +9,9 @@
+@@ -9,6 +9,10 @@
  #include "gt4r/menu/game_internal.h"
  #include "gt4r/race/car_liveries.h"
  #include "gt4r/menu/no_card.h"
 +#include "tt/menu_card_space.h"
 +#include "tt/menu_draw.h"
 +#include "tt/bike_setup.h"
++#include "tt/mod_course.h"
  #include "gt4r/menu/image_pack.h"
  #include "gt4r/menu/kanji_font.h"
  #include "gt4r/formats/db/race_labels.h"
-@@ -200,6 +203,18 @@ db::SpecDb* Database::get(const RuntimeConfig& config) {
+@@ -200,6 +204,18 @@
          language = wanted = want;
          db = std::make_unique<db::SpecDb>(rt->reader(), [list](const std::string& dir) { return list(!dir.empty() && dir.back() == '/' ? dir : dir + "/"); }, language);
          language = db->language();
@@ -412,7 +413,20 @@
          db->set_names(names.makers, names.tuners, names.countries); // (a mod car's maker by its name; the mods' makers numbered after them)
          db->set_dealer_lists(dealer_lists_file(rt->region()));
          use_mod_makers(*this);
-@@ -336,17 +351,21 @@ const Database::Spec& Database::spec(const std::string& label) {
+@@ -208,7 +224,11 @@
+         courses = db->courses();
+         // The mods' courses, as the menus' own text has the disc's (by the label when the menus' fonts lack a letter of the name).
+         for (const db::SpecDb::ModCourse& c : db->mod_courses())
+-            if (c.id) rt->add_text("CourseName", c.label, menus_can_show(c.name, rt->reader(), rt->language()) ? c.name : c.label);
++            if (c.id) {
++                const std::string name = menus_can_show(c.name, rt->reader(), rt->language()) ? c.name : c.label;
++                rt->add_text("CourseName", c.label, name);
++                if (config.tourist_trophy()) tt::mods::add_course_texts(*rt, *db, c.label, name);
++            }
+     } catch (const std::exception& e) {
+         rt->note(std::string("no car database: ") + e.what());
+         db.reset();
+@@ -336,17 +356,21 @@
      // CHASSIS: +0x0C the catalog's weight; +0x08, +0x0A its length and height.
      if (const std::optional<u32> id = part(6))
          if (const db::Table* chassis = db->table("CHASSIS"))
@@ -438,7 +452,7 @@
      const std::optional<u32> car_id = cars_ ? cars_->id(label) : std::nullopt;
      if (car_id && car_paints && paints)
          if (const ByteSpan row = car_paints->row(*car_id); row.size() >= 4) {
-@@ -609,7 +628,8 @@ for (const char* nothing : {"applyRaceDisplayMode", "applyMenuDisplayMode"})
+@@ -609,7 +633,8 @@
              for (u32 i = 0; i < rows(); ++i)
                  if (l->row[i].enabled) l->none = 0;
          });
@@ -448,7 +462,7 @@
          const auto remake = [l, rows, online_test](bool shuffled) {
              audio::RacePlaylist order(rows());
              for (size_t i = 0; i < order.rows().size(); ++i) order.rows()[i].enabled = l->row[i].enabled != 0;
-@@ -677,7 +697,8 @@ std::shared_ptr<Object> GameNatives::make_garage(GameState* s) {
+@@ -677,7 +702,8 @@
                      make_used_condition(self->db(), r, 0);
                      e.record = r;
                      entry_from_record(self->db(), e);
@@ -458,7 +472,7 @@
                  }
              }
              (void)vm;
-@@ -687,6 +708,14 @@ std::shared_ptr<Object> GameNatives::make_garage(GameState* s) {
+@@ -687,6 +713,14 @@
      };
      garage->method("addCar", add(false));
      garage->method("addNewCar", add(false));
@@ -473,7 +487,7 @@
      garage->method("addUsedCar", add(true));
      // delCar(place): sold; the place stays (undelCar puts it back). 1 when it was the car driven.
      garage->method("delCar", [s, valid](Vm&, const Value&, Args a) {
-@@ -787,6 +816,17 @@ std::shared_ptr<Object> GameNatives::make_garage(GameState* s) {
+@@ -787,6 +821,17 @@
          return vm.call(vm.attribute(vm.attribute(vm.lookup("menu"), "MCarData"), fn), arg).to_string();
      };
      auto named = [](Args a, size_t i) { return i < a.size() && a[i].kind == Kind::String && !a[i].as_string().empty() && a[i].as_string() != "all"; };
@@ -491,7 +505,7 @@
      garage->method("pickup", [self, s, of_label, named](Vm& vm, const Value&, Args a) {
          if (s->riding_car >= 0 && size_t(s->riding_car) < s->garage.size() && s->garage[size_t(s->riding_car)].record)
              entry_from_record(self->db(), s->garage[size_t(s->riding_car)]);
-@@ -1360,10 +1400,13 @@ Value GameNatives::make_card_manager(Args a) {
+@@ -1360,10 +1405,13 @@
      }
      auto file = std::make_shared<Object>("MMemoryCardFile");
      // A real card: a data folder; and the stand-in's card "connected".
@@ -506,7 +520,7 @@
          if (!console) return number((there() && !self->unreadable) || (s->card.has_game_data && !self->card().connected()) ? 0 : 1);
          return number(!s->card.connected ? -1 : there() || s->card.has_game_data ? 0 : 1);
      });
-@@ -1402,7 +1445,16 @@ Value GameNatives::make_card_manager(Args a) {
+@@ -1402,7 +1450,16 @@
          return Value::array({text("OK"), object_value(game)});
      });
      // saveNew(manager, title): the save made anew; save(manager): written over.
@@ -524,7 +538,7 @@
          if (!s->card.connected) return text("DEVICE_ERROR");
          if (!console && real()) { // (a new game beside the one there)
              if (there()) *self->card_save = self->library().open(self->library().new_card(), self->codes(), self->rt.reader());
-@@ -1419,7 +1471,16 @@ Value GameNatives::make_card_manager(Args a) {
+@@ -1419,7 +1476,16 @@
          s->card.has_game_data = true, s->need_save = false;
          return text("OK");
      });
@@ -542,7 +556,7 @@
          if (!s->card.connected) return text("DEVICE_ERROR");
          if (!console && real()) {
              const bool ok = self->write_game(a.size() > 1 ? a[1].to_string() : std::string("Game Data")) == save::Result::Ok;
-@@ -1469,7 +1530,9 @@ Value GameNatives::make_card_manager(Args a) {
+@@ -1469,7 +1535,9 @@
      // is formatted: 8,000 less a KB for its directory, the game's save and Gran Turismo 4's own replays on it (❓ the
      // program's count of a real card's clusters is not followed). The replays the race keeps are in the data folder's
      // replays/, not on the card: as many as the player likes.
@@ -553,7 +567,7 @@
          if (!console) return 7999; // (8,000 is the scripts' unformatted card)
          if (!real()) return s->card.free_kb;
          s32 used = 1 + std::max(0, self->card().used_kb());
-@@ -1772,7 +1835,8 @@ std::string program_config_name(Runtime& r) {
+@@ -1772,7 +1840,8 @@
  void install_game_natives(Runtime& rt, script::Module& menu) {
      auto n = std::make_shared<GameNatives>(GameNatives{rt, rt.config(), std::make_shared<Database>(), nullptr, nullptr, nullptr, nullptr});
      n->database->rt = &rt;
@@ -563,7 +577,15 @@
      g_natives_of(rt, n);
      rt.keep_alive(n);
      Runtime* r = &rt;
-@@ -1812,6 +1876,7 @@ void install_game_natives(Runtime& rt, script::Module& menu) {
+@@ -1790,6 +1859,7 @@
+         if (name.size() >= 8 && name.compare(name.size() - 8, 8, "_carlist") == 0) add_mod_cars_to_lists(*g, into);
+         add_mod_wheels_to_lists(*g, into);
+         add_mod_events_to_lists(*g, into);
++        if (r->config().tourist_trophy() && g->db().db) tt::mods::add_courses(*r, *g->db().db);
+         add_mod_makers_to_menus(*g); // (once Gran Turismo mode's script made its NationData)
+         shorten_tune_shop_wait(*r, vm);
+     };
+@@ -1812,6 +1882,7 @@
          // that name), the retail one the disc has: config-main, or Prologue's config-prologue.
          static_fn(*cls, "getConfigScriptFile", [r](Vm&, const Value&, Args) {
              if (const std::string own = program_config_name(*r); !own.empty()) return text(own);
@@ -571,7 +593,7 @@
              for (const char* name : {"config-main", "config-prologue"})
                  if (r->reader()(std::string("config/") + name + ".adc")) return text(name);
              return text("config-main");
-@@ -1898,17 +1963,26 @@ void install_game_natives(Runtime& rt, script::Module& menu) {
+@@ -1898,17 +1969,26 @@
          static_fn(*cls, "GetMusicRegionCode", [r](Vm&, const Value&, Args) { return text(r->region()); });
          static_fn(*cls, "GetProductCode", [r](Vm&, const Value&, Args) {
              const std::string& p = r->config().product; // ("BASCUS-97436": the card folder's two letters, then the code)
@@ -600,7 +622,7 @@
          static_fn(*cls, "GetStaticWideMode", [](Vm&, const Value&, Args) { return number(0); });
          static_fn(*cls, "GetDnasCode", [](Vm&, const Value&, Args) { return number(0); });
          static_fn(*cls, "GetMaxMemorySize", [](Vm&, const Value&, Args) { return number(32 * 1024 * 1024); });
-@@ -1946,16 +2020,33 @@ void install_game_natives(Runtime& rt, script::Module& menu) {
+@@ -1946,16 +2026,33 @@
          auto cls = make_class(menu, "MUnit");
          auto miles = [s] { return s->option_text("unit_velocity") == "MPH"; };
          static_fn(*cls, "GetUnitOfVelocity", [s](Vm&, const Value&, Args) { return text(s->velocity_unit().name); });
@@ -639,7 +661,7 @@
          static_fn(*cls, "GetUnitOfMass", [](Vm&, const Value&, Args) { return text("kg"); }); // (whatever the options' units are)
          static_fn(*cls, "GetCourseLengthString", [miles](Vm&, const Value&, Args a) {
              char b[32];
-@@ -2003,7 +2094,8 @@ void install_game_natives(Runtime& rt, script::Module& menu) {
+@@ -2003,7 +2100,8 @@
          // (0x5792E8, 0x5792F0). In the EE's arithmetic.
          auto cls = make_class(menu, "MRandom");
          GameNatives* global = n.get();
@@ -649,7 +671,7 @@
              if (a.size() < 2) return Value{};
              using gt3r::ee::int_to_f;
              const s32 lo = arg_int(a, 0), hi = arg_int(a, 1);
-@@ -2012,13 +2104,17 @@ void install_game_natives(Runtime& rt, script::Module& menu) {
+@@ -2012,13 +2110,17 @@
                  const sim::F d(own.next01());
                  return number(gt3r::ee::to_int((int_to_f(hi) - int_to_f(lo)) * d + int_to_f(lo)));
              }
@@ -669,7 +691,7 @@
              return object_value(o);
          };
      }
-@@ -2047,7 +2143,11 @@ void install_game_natives(Runtime& rt, script::Module& menu) {
+@@ -2047,7 +2149,11 @@
          Runtime::Config cfg = n->config;
          auto car = [d, n](const std::string& label) {
              d->get(n->config);
@@ -682,7 +704,7 @@
          };
          static_fn(*cls, "IsExist", [car](Vm&, const Value&, Args a) { return number(car(arg_text(a, 0)) != nullptr); });
          static_fn(*cls, "GetCarLabel", [](Vm&, const Value&, Args a) { return a.empty() ? text("") : text(a[0].to_string()); });
-@@ -2079,11 +2179,15 @@ void install_game_natives(Runtime& rt, script::Module& menu) {
+@@ -2079,11 +2185,15 @@
              const ByteSpan r = row(a);
              return number(r.size() > at ? r[at] : 0);
          }; };
@@ -701,28 +723,28 @@
              return [row, d, at, list, none, modulo](Vm&, const Value&, Args a) {
                  const ByteSpan r = row(a);
                  if (r.size() <= at) return text(none);
-@@ -2105,17 +2209,11 @@ void install_game_natives(Runtime& rt, script::Module& menu) {
+@@ -2105,17 +2215,11 @@
          static_fn(*cls, "GetCountry", named(0x0E, &ProgramTables::countries, "none", 0));
          static_fn(*cls, "GetCategory", named(0x11, &ProgramTables::categories, "no categorised", 100));
          static_fn(*cls, "GetCarLogoName", named(0x10, &ProgramTables::tuners, "none", 0));
 -        static_fn(*cls, "IsStrange", [row](Vm&, const Value&, Args a) {
-+        static_fn(*cls, "IsStrange", [row, at = 0x11 + shift](Vm&, const Value&, Args a) {
-             const ByteSpan r = row(a);
+-            const ByteSpan r = row(a);
 -            return number(r.size() > 0x11 && r[0x11] >= 100);
-+            return number(r.size() > at && r[at] >= 100);
-         });
+-        });
 -        // (Ours: a mod's car takes its type from its donor, and type 2 only keeps the driver and the open body in a full field here:
 -        // the menus' limits for those cars, no event halls and a grid of two, are the disc's cars' alone.)
 -        static_fn(*cls, "GetOpenModelType", [row, d](Vm&, const Value&, Args a) {
--            const ByteSpan r = row(a);
++        static_fn(*cls, "IsStrange", [row, at = 0x11 + shift](Vm&, const Value&, Args a) {
+             const ByteSpan r = row(a);
 -            const int type = r.size() > 0x14 ? r[0x14] : 0;
 -            return number(type == 2 && !a.empty() && d->db && d->db->mod_cars().def(a[0].to_string()) ? 0 : type);
--        });
++            return number(r.size() > at && r[at] >= 100);
+         });
 +        static_fn(*cls, "GetOpenModelType", byte_at(0x14 + shift));
          static_fn(*cls, "NotForSell", flag(0));
          static_fn(*cls, "RaceForbidden", flag(2));
          static_fn(*cls, "IsTestCar", flag(5));
-@@ -2294,6 +2392,15 @@ void install_game_natives(Runtime& rt, script::Module& menu) {
+@@ -2295,6 +2399,15 @@
              if (r.size() < 0x0C || !units) return text("");
              return text(units->at(u32(r[8]) | u32(r[9]) << 8 | u32(r[10]) << 16 | u32(r[11]) << 24));
          });
@@ -738,7 +760,7 @@
          static_fn(*cls, "GetID", [d, n](Vm&, const Value&, Args a) {
              db::SpecDb* db = d->get(n->config);
              const db::Labels* labels = db ? db->labels("COURSE") : nullptr;
-@@ -2344,7 +2457,7 @@ void install_game_natives(Runtime& rt, script::Module& menu) {
+@@ -2351,7 +2464,7 @@
          cls->construct = [r = &rt](Vm&, Args a) {
              auto c = std::make_shared<Object>("MColorObject");
              // (a named color of the online public test's, by its number or its name: the parts become that color's)
@@ -759,7 +781,7 @@
  #include "formats/gs_memory.h"
  #include "formats/tex1.h"
  #include "gt4r/menu/faces_car.h"
-@@ -544,8 +547,11 @@ float lb_target(const LiveWidget& w) {
+@@ -545,8 +548,11 @@
      const int focus = list_focus_index(w);
      if (focus < 0) return 0.0f;
      const float extent = lb_extent(w), total = lb_total(w), align = lb_num(w, "alignment", 0.5f);
@@ -772,7 +794,7 @@
      if (0.0f < at) at = 0.0f;
      if (at + total < extent) at = extent - total;
      return at;
-@@ -621,6 +627,8 @@ float lb_ease(float now, float to, float ratio) {
+@@ -622,6 +628,8 @@
 
  // One picture (mListBox slot 70, 0x2B29C0) and its drawing (slot 93, 0x2B3848 / 0x2B3670).
  void arrange_list(Runtime& rt, LiveWidget& list, bool) {
@@ -781,7 +803,7 @@
      if (list.list_redraw) {
          for (int i = list.list_first; i <= list.list_last && i < list_count(list); ++i)
              if (i >= 0) list.list_items[size_t(i)].visible = false;
-@@ -634,7 +642,8 @@ void arrange_list(Runtime& rt, LiveWidget& list, bool) {
+@@ -635,7 +643,8 @@
      // from a box away).
      {
          const float at = list.scroll, d = at - target;
@@ -791,7 +813,7 @@
          } else if (extent < d) list.scroll = target + extent;
          else if (d < -extent) list.scroll = target - extent;
          else list.scroll = lb_ease(at, target, lb_num(list, "interpolate_ratio", 0.2f));
-@@ -668,7 +677,7 @@ void arrange_list(Runtime& rt, LiveWidget& list, bool) {
+@@ -669,7 +678,7 @@
      const float magnify = lb_num(list, "magnify_ratio", 1.0f), ratio = lb_num(list, "interpolate_ratio", 0.2f);
      const float hj = lb_num(list, "h_justify", 0.0f), vj = lb_num(list, "v_justify", 0.0f), spacing = list.data.number("spacing");
      float along = list.scroll + float(first) * pitch;
@@ -800,7 +822,7 @@
      for (int i = first; i <= last; ++i) {
          ListItem& item = list.list_items[size_t(i)];
          float tw = list.item_w, th = list.item_h;
-@@ -688,12 +697,12 @@ void arrange_list(Runtime& rt, LiveWidget& list, bool) {
+@@ -689,12 +698,12 @@
      for (int i = std::max(list.list_was_first, 0); i <= list.list_was_last && i < n; ++i)
          if ((i < first || i > last) && list.list_items[size_t(i)].visible) {
              list.list_items[size_t(i)].visible = false, list.list_items[size_t(i)].update = 0;
@@ -815,7 +837,7 @@
          }
      // A row's update countdown (setItemUpdate): reaching 0 tells update_callback.
      for (int i = first; i <= last; ++i) {
-@@ -705,7 +714,13 @@ void arrange_list(Runtime& rt, LiveWidget& list, bool) {
+@@ -706,7 +715,13 @@
      // (0x28EA70) so higher-priority script events (like start_page at 0) run first and removing
      // the list purges stale callbacks.
      auto queue = [&](const char* name, std::vector<Value> args, int priority) {
@@ -830,7 +852,7 @@
          if (fn.p && fn.p->callable()) rt.queue_function(fn, std::move(args), list.path() + "::" + name, priority, list.self());
      };
      if (!changed.empty()) queue("visible_callback", {rt.context(), Value::array(std::move(changed))}, 10);
-@@ -799,11 +814,16 @@ bool scroll_window_target(LiveWidget& window, const LiveWidget& inside, float& x
+@@ -800,11 +815,16 @@
  // hall's event descriptions in the shared Common::ToolTip) does not stay. A removed tip is not
  // the page's and keeps its text; so does a tip whose `lock` a script set (+0x108, read by both of
  // the tip's setters 0x249B70 and 0x249EE8: the garage's car description).
@@ -852,7 +874,7 @@
  }
 
  void widget_focus_entered(Runtime& rt, LiveWidget& w) {
-@@ -852,9 +872,25 @@ void select_box_layout(LiveWidget& box, bool warp) {
+@@ -853,9 +873,25 @@
          else box.scroll += d;
      }
      box.scroll_target = target;
@@ -878,7 +900,7 @@
          const float scale = i == index ? magnify : 1.0f;
          row.set_property("w", Value::number(box.item_w * scale));
          row.set_property("h", Value::number(box.item_h * scale));
-@@ -1144,6 +1164,30 @@ bool list_key_after(Runtime& rt, LiveWidget& w, Key k) {
+@@ -1145,6 +1181,30 @@
  }
 
  bool widget_key(Runtime& rt, LiveWidget& w, Key k) {
@@ -909,7 +931,7 @@
      // A select box moves its index with the keys along it (the program's 0x2DAD18): moved, the
      // key is dealt with; at an end the script hears onValueDisabled and the key goes on.
      if (is_select_box(w)) {
-@@ -1224,11 +1268,21 @@ bool scroll_fractions(const LiveWidget& list, float& start, float& part) {
+@@ -1224,11 +1284,21 @@
  // A scroll box's `pinch` (0x2CFBE0): along the list beside it, at the list's own start plus the
  // shown part's start of its length, the shown part of it long.
  void place_scroll_box_pinch(LiveWidget& box, const LiveWidget& list) {
@@ -932,7 +954,7 @@
      const bool vertical = list.data.number("direction") != 0;
      pinch->set_property(vertical ? "y" : "x", Value::number(vertical ? g->y + start * g->h : g->x + start * g->w));
      pinch->set_property(vertical ? "h" : "w", Value::number(part * (vertical ? g->h : g->w)));
-@@ -1341,6 +1395,19 @@ static void step_progress_face(LiveWidget& w) {
+@@ -1341,6 +1411,19 @@
 
  void step_widgets(Runtime& rt, LiveWidget& w) {
      if (!condition_holds(w)) return; // not updated, nor what is in it (widget_updated)
@@ -952,7 +974,7 @@
      if (is_select_box(w)) select_box_layout(w, false);
      if (w.is("SliderBar") || w.is("ScaleBar")) arrange_slider(w);
      if (w.is("OptionMenu")) step_option_menu(w);
-@@ -1434,6 +1501,22 @@ std::shared_ptr<CarModelObject> car_model_of(Runtime* r, const W& w) {
+@@ -1434,6 +1517,22 @@
          if (auto cell = std::dynamic_pointer_cast<script::Variable>(it->second))
              if (auto m = cell->value.as<CarModelObject>()) return m;
      const std::shared_ptr<CarModelObject> model = make_car_model_object([r] { return r->motion_frame(); });
@@ -975,7 +997,7 @@
      w->extras["car_model"] = std::make_shared<script::Variable>(object_value(model));
      return model;
  }
-@@ -1462,7 +1545,7 @@ std::optional<std::pair<float, float>> picture_size(Runtime* r, LiveWidget& w) {
+@@ -1462,7 +1561,7 @@
          }
          return std::nullopt;
      }
@@ -984,7 +1006,7 @@
          return std::pair{float(image->layout_width()), float(image->layout_height())};
      if (!path.empty()) return mod_picture_size(*r, path); // (a mod maker's button: its own picture)
      return std::nullopt;
-@@ -1473,6 +1556,14 @@ std::shared_ptr<script::Reference> widget_class_member(Runtime& rt, const W& w,
+@@ -1473,6 +1572,14 @@
      auto fn = [&](script::NativeFunction f) { return constant(Vm::native(n, std::move(f))); };
      auto nothing = [&] { return fn([](Vm&, const Value&, Args) { return Value{}; }); };
      const std::string& type = w->data.type;
@@ -999,7 +1021,7 @@
      // The photo mode's (photo_natives.cpp).
      if (type == "PhotoMapWindow" || type == "PhotoRenderFace")
          if (auto m = photo_member(rt, w, n)) return m;
-@@ -1524,6 +1615,15 @@ std::shared_ptr<script::Reference> widget_class_member(Runtime& rt, const W& w,
+@@ -1524,6 +1631,15 @@
      }
 
      if (type == "SelectBox" || type == "SelectBar") {
@@ -1015,7 +1037,7 @@
          // incIndex(n) / decIndex(n): n rows on (1 without an argument), kept at the ends as a key's step (a dealer's R1 and L1
          // move its list ten cars).
          auto move = [r, w](int sign) {
-@@ -1538,6 +1638,15 @@ std::shared_ptr<script::Reference> widget_class_member(Runtime& rt, const W& w,
+@@ -1538,6 +1654,15 @@
          if (n == "moveIndex")
              return fn([r, w](Vm&, const Value&, Args a) {
                  widget_set_index(*r, *w, arg_int(a, a.size() > 1 ? 1 : 0), true);
@@ -1031,7 +1053,7 @@
                  return Value{};
              });
          if (n == "getFocusedWidget")
-@@ -1756,6 +1865,7 @@ std::shared_ptr<script::Reference> widget_class_member(Runtime& rt, const W& w,
+@@ -1756,6 +1881,7 @@
              return fn([w](Vm&, const Value&, Args a) {
                  const int count = std::max(arg_int(a, a.size() > 1 ? 1 : 0), 0);
                  if (count == list_count(*w)) return Value{};
@@ -1039,7 +1061,7 @@
                  w->list_items.resize(size_t(count));
                  lb_set_focus(*w, list_focus_index(*w));
                  w->list_redraw = true;
-@@ -1807,6 +1917,15 @@ std::shared_ptr<script::Reference> widget_class_member(Runtime& rt, const W& w,
+@@ -1807,6 +1933,15 @@
              const int i = arg_int(a, 0, -1);
              return i >= 0 && i < list_count(*w) ? &w->list_items[size_t(i)] : nullptr;
          };
@@ -1055,7 +1077,7 @@
          if (n == "getItemVisible") return fn([row_of](Vm&, const Value&, Args a) { const ListItem* it = row_of(a); return Value::integer(it && it->visible); });
          if (n == "setItemVisible") return fn([row_of](Vm&, const Value&, Args a) { if (ListItem* it = row_of(a)) it->visible = arg_int(a, 1, 1) != 0; return Value{}; });
          if (n == "getItemUpdate") return fn([row_of](Vm&, const Value&, Args a) { const ListItem* it = row_of(a); return Value::integer(it ? it->update : 0); });
-@@ -1837,6 +1956,13 @@ std::shared_ptr<script::Reference> widget_class_member(Runtime& rt, const W& w,
+@@ -1837,6 +1972,13 @@
      }
 
      if (type == "ScrollWindow" || type == "ScrollBox") {
@@ -1069,7 +1091,7 @@
          if (n == "updateGeometry")
              return fn([w](Vm&, const Value&, Args) {
                  // A scroll window's space is what its children cover with its own start (0x2D2BF8,
-@@ -1916,11 +2042,15 @@ std::shared_ptr<script::Reference> widget_class_member(Runtime& rt, const W& w,
+@@ -1916,11 +2058,15 @@
              a->write = [w](const Value& v) {
                  const std::string path = v.to_string();
                  const size_t at = path.rfind("::");
@@ -1087,7 +1109,7 @@
              auto a = std::make_shared<Accessor>();
              a->read = [w, r] {
                  if (const std::string v = w->data.text("value"); !v.empty()) return Value::string(v);
-@@ -1932,7 +2062,7 @@ std::shared_ptr<script::Reference> widget_class_member(Runtime& rt, const W& w,
+@@ -1932,7 +2078,7 @@
                  const std::string where = w->data.has("key_page") ? w->data.text("key_page") : page ? page->name : std::string();
                  return Value::string(p ? p->translate(where, key) : key);
              };
@@ -1096,7 +1118,7 @@
              return a;
          }
          if (n == "getTextSize")
-@@ -1973,22 +2103,19 @@ std::shared_ptr<script::Reference> widget_class_member(Runtime& rt, const W& w,
+@@ -1973,22 +2119,19 @@
              };
              return a;
          }
@@ -1127,7 +1149,7 @@
      }
 
      // A progress bar's `progress`: the MProgress it shows (no layout property).
-@@ -2059,6 +2186,13 @@ std::shared_ptr<script::Reference> widget_class_member(Runtime& rt, const W& w,
+@@ -2059,6 +2202,13 @@
                  if (!a.empty()) set_chip_words(*w, a[0]);
                  return Value{};
              });
@@ -1141,7 +1163,7 @@
          if (type == "CarFace" && n == "loadModelOptionMotion")
              return fn([r, w](Vm&, const Value&, Args a) {
                  w->set_property("option_motion", a.empty() ? Value::string({}) : a[0]);
-@@ -2202,6 +2336,12 @@ std::shared_ptr<script::Reference> widget_class_member(Runtime& rt, const W& w,
+@@ -2202,6 +2352,12 @@
          if (n == "getColor") return nothing();
      }
      if (type == "SlideShowFace") {
@@ -1154,7 +1176,7 @@
          // doPlay(), doStop(), isPlaying() (the state at +0xAC): the photos are the drawing's
          // (app/menu_slides.h); `shuffle` and `demo` are plain attributes.
          if (n == "doPlay" || n == "doStop")
-@@ -2272,6 +2412,8 @@ std::shared_ptr<script::Reference> widget_class_member(Runtime& rt, const W& w,
+@@ -2272,6 +2428,8 @@
                  return Value{};
              });
      }
@@ -1165,7 +1187,7 @@
          return fn([w](Vm&, const Value&, Args a) {
 --- a/faces_flash.cpp
 +++ b/faces_flash.cpp
-@@ -78,6 +78,30 @@ FlashMovie FlashMovie::parse(ByteSpan d) {
+@@ -78,6 +78,30 @@
              for (int c = 0; c < 4; ++c) key.mul[c] = float(d[q + 0x18 + u32(c)]) / 128.0f;
              p.keys.push_back(key);
          }
@@ -1198,7 +1220,7 @@
      need(d, fr, u64(fcount) * 8);
 --- a/game_records.cpp
 +++ b/game_records.cpp
-@@ -83,6 +83,11 @@ std::string date_text(const Bytes& b, size_t o, bool day_first) {
+@@ -83,6 +83,11 @@
  // 0s by 16, then the coffee breaks (0c) and the missions (0m).
  int license_unit(std::string label) {
      if (label.size() >= 8) label = label.substr(2);
@@ -1210,7 +1232,7 @@
      if (label.size() < 4 || label[0] != 'l') return -1;
      static const char* const cats[7] = {"0b", "0a", "ib", "ia", "0s", "0c", "0m"};
      int cat = -1;
-@@ -96,6 +101,7 @@ int license_unit(std::string label) {
+@@ -96,6 +101,7 @@
 
  // Every test 1 .. `last` of a license's category ("l0b", ...) by a rule on its unit's type and result (0x430B58 on).
  template <class Rule> bool all_tests(Database& d, const GameState& s, const std::string& cat, int last, Rule rule) {
@@ -1218,7 +1240,7 @@
      for (int i = 1; i <= last; ++i) {
          char label[16];
          std::snprintf(label, sizeof label, "%s%04d", cat.c_str(), i);
-@@ -121,6 +127,7 @@ bool license_all_bronze(Database& d, const GameState& s, const std::string& cat)
+@@ -121,6 +127,7 @@
  }
 
  bool license_passed(Database& d, const GameState& s, const std::string& cat) {
@@ -1226,7 +1248,7 @@
      return all_tests(d, s, cat, 16, [](u32 t, u32 r) { return t == 1 ? r < 13 : (t == 2 || t == 3) && r == 0; });
  }
 
-@@ -309,7 +316,7 @@ void install_records(GameNatives& n, Object& g, script::Module& menu) {
+@@ -309,7 +316,7 @@
      }
 
      // ---- The race record: a word a race (save.md "Records").
@@ -1235,7 +1257,7 @@
          auto u = std::make_shared<Object>("MRaceRecordUnit");
          auto bits = [w](int at) {
              return std::make_pair([w, at] { return text(kResults[(*w >> at) & 15]); },
-@@ -386,6 +393,9 @@ void install_records(GameNatives& n, Object& g, script::Module& menu) {
+@@ -386,6 +393,9 @@
          return number(1);
      });
      g.set("race_record", object_value(race_record));
@@ -1245,9 +1267,26 @@
 
      // ---- The license tests' rankings (0x1F8 a test: 10 entries of 0x2C, best first).
      auto license_unit_value = [s, day_first](int unit) {
+@@ -514,8 +524,14 @@
+     };
+     auto course_unit = [s, db](const std::string& label, bool make) { return course_record_unit(db(), *s, label, make); };
+     auto course_record = std::make_shared<Object>("MCourseRecord");
+-    course_record->method("getUnit", [s, course_unit, course_unit_value](Vm&, const Value&, Args a) {
+-        const int unit = course_unit(arg_text(a, 0), true);
++    course_record->method("getUnit", [s, db, course_unit, course_unit_value, config = n.rt.config(), unused = std::make_shared<GameState>()](Vm&, const Value&, Args a) {
++        // TT's course pages add up every course's score. A mod course gets no
++        // unit of the save for being looked at: an empty one stands in.
++        const std::string label = arg_text(a, 0);
++        Database& known = db();
++        const bool mod = config.tourist_trophy() && known.db && tt::mods::mod_course(*known.db, label);
++        const int unit = course_unit(label, !mod);
++        if (unit < 0 && mod) return course_unit_value(&unused->course_record, 0, false);
+         return unit < 0 ? Value{} : course_unit_value(&s->course_record, size_t(unit) * kCourseUnit, false);
+     });
+     course_record->method("create", [course_unit](Vm&, const Value&, Args a) { return number(course_unit(arg_text(a, 0), true) >= 0); });
 --- a/game_race.cpp
 +++ b/game_race.cpp
-@@ -100,6 +100,10 @@ void install_race_classes(GameNatives& n, script::Module& menu) {
+@@ -102,6 +102,10 @@
          auto byte = [row](size_t at, s32 scale) {
              return [row, at, scale](Vm&, const Value&, Args) { return number(s32(r8(row(), at)) * scale); };
          };
@@ -1276,7 +1315,7 @@
  #include "gt4r/sim/car_spec.h"
  #include "gt4r/sim/equipment.h"
  #include "gt4r/sim/showroom.h"
-@@ -119,9 +121,9 @@ int part_category(Database& d, u64 code) {
+@@ -119,9 +121,9 @@
  }
 
  // The fitted category (0x43F4C8): the part's; nothing fitted: 0 when the stock part is a row,
@@ -1288,7 +1327,7 @@
      const PartsType* p = type_of(type);
      if (!p) return -1;
      const u64 code = sheet_part(eq, type);
-@@ -161,6 +163,12 @@ void part_settings(Database& d, u8* eq, int type, ByteSpan row) {
+@@ -161,6 +163,12 @@
          eq[0x13C] = u8(rf), eq[0x13D] = u8(rf >> 8), eq[0x13E] = u8(rr), eq[0x13F] = u8(rr >> 8);
          eq[0x142] = u8(clampi(b(0x34), b(0x36), b(0x35))), eq[0x143] = u8(clampi(b(0x37), b(0x39), b(0x38)));
          eq[0x144] = u8(b(0x3A)), eq[0x145] = u8(b(0x3B));
@@ -1301,7 +1340,7 @@
          const size_t def[8] = {0x4B, 0x4E, 0x52, 0x55, 0x59, 0x5C, 0x60, 0x63}, steps[8] = {0x48, 0x48, 0x4F, 0x4F, 0x56, 0x56, 0x5D, 0x5D};
          for (int i = 0; i < 8; ++i) eq[0x146 + i] = u8(clampi(1, b(def[i]), b(steps[i])));
          eq[0x14E] = u8(clampi(1, b(0x69), b(0x66))), eq[0x14F] = u8(clampi(1, b(0x6D), b(0x6A)));
-@@ -181,7 +189,11 @@ void part_settings(Database& d, u8* eq, int type, ByteSpan row) {
+@@ -181,7 +189,11 @@
          eq[0x12A] = u8(clampi(b(0x26), b(0x28), b(0x27)));
          sim::Equipment e;
          std::memcpy(e.bytes.data(), eq, sim::Equipment::kSize);
@@ -1314,7 +1353,7 @@
          break;
      }
      case 14:
-@@ -236,16 +248,14 @@ bool set_car(Database& d, CarRecord& r, const std::string& label, int paint) {
+@@ -236,16 +248,14 @@
      r = CarRecord{};
      if (!d.db) return false;
      sim::Equipment eq;
@@ -1335,7 +1374,7 @@
      for (int c = 0; c < 4; ++c) r.set_wheel(c, -1);
      r.set_active_sheet(0);
      mark_stock_owned(d, r);
-@@ -277,6 +287,20 @@ void car_figures(Database& d, const CarRecord& r, s32& power100, s32& torque100,
+@@ -277,6 +287,20 @@
      // 0x350868); the power and torque x 100 truncated (0x364E78, 0x364EB8), the weight (0x364FA8); all 0 when
      // the car's row hides its figures (GENERIC_CAR +0x12 bit 3).
      power100 = torque100 = weight = 0;
@@ -1356,7 +1395,7 @@
      const sim::Showroom* sr = d.showroom();
      if (!sr) return;
      sim::Equipment eq;
-@@ -290,14 +314,13 @@ void car_figures(Database& d, const CarRecord& r, s32& power100, s32& torque100,
+@@ -290,14 +314,13 @@
      power100 = gt3r::ee::to_int(f->power * hundred), torque100 = gt3r::ee::to_int(f->torque * hundred), weight = f->weight;
  }
 
@@ -1372,7 +1411,7 @@
  }
 
  std::shared_ptr<CarHandle> car_from_entry(Database& d, GameState& s, int slot, bool refer) {
-@@ -358,13 +381,24 @@ Value make_car_value(GameNatives& n, std::shared_ptr<CarHandle> c) {
+@@ -358,12 +381,23 @@
          return set_car(dd, c->own, label, 0);
      };
      car->property("car_code", [c] { return text(c->label); }, [set_label](const Value& v) { set_label(v.to_string()); });
@@ -1381,11 +1420,12 @@
 -        const CarRecord& r = rec();
 -        np->rt.note("Odometer test: " + std::to_string(r.odometer()));
 -        np->rt.note("Engine life test: " + std::to_string(r.condition(1)));
+-        return Value{};
 +    // Spec II's (its module): the distance and the engine's as a new car's.
 +    car->method("makeNew", [rec](Vm&, const Value&, Args) {
 +        rec().set_odometer(0), rec().set_condition(1, -300000.0f);
-         return Value{};
-     });
++        return Value{};
++    });
 +    car->method("getRegulationDisplacement", [db,c](Vm&, const Value&, Args) {
 +        return number(r16(db().row("GENERIC_CAR",c->label),0x0E));
 +    });
@@ -1398,11 +1438,10 @@
 +        const int plate = v.is_number() ? int(v.as_float()) : -1;
 +        if (plate >= -1 && plate <= 104)
 +            for (int i = 0; i < 3; ++i) rec().sheet(i)[tt::NumberPlate] = u8(plate);
-+    });
+     });
      car->method("getCarCode", [c](Vm&, const Value&, Args) { return text(c->label); });
      car->method("getCarLabel", [c](Vm&, const Value&, Args) { return text(c->label); });
-     car->method("setCarCode", [set_label](Vm&, const Value&, Args a) { return number(set_label(arg_text(a, 0))); });
-@@ -393,38 +427,29 @@ Value make_car_value(GameNatives& n, std::shared_ptr<CarHandle> c) {
+@@ -393,38 +427,29 @@
          return text(s);
      });
      auto spec = [c, db]() -> const Database::Spec& { return db().spec(c->label); };
@@ -1459,7 +1498,7 @@
                  auto col = std::make_shared<Object>("MColorObject");
                  // The row's colour through the color constructor, each part times 1.35 (0x145C30).
                  col->set("r", Value::number(std::min(1.0f, float(p.rgb[0]) / 255.0f * 1.35f)));
-@@ -442,30 +467,19 @@ Value make_car_value(GameNatives& n, std::shared_ptr<CarHandle> c) {
+@@ -442,30 +467,19 @@
      };
      car->method("getColors", colors(false));
      car->method("getAllColors", colors(true));
@@ -1494,7 +1533,7 @@
      car->method("getDTrainType", [train_name](Vm&, const Value&, Args) { return text(train_name()); });
      car->method("getDTrain", [train_name](Vm& vm, const Value&, Args a) {
          return a.empty() ? text(train_name()) : format_with(vm, a[0], {text(train_name())});
-@@ -496,6 +510,8 @@ Value make_car_value(GameNatives& n, std::shared_ptr<CarHandle> c) {
+@@ -496,6 +510,8 @@
      // The sizes: CHASSIS +0x00 .. +0x0A and the body's (RACINGMODIFY +0x06, +0x08) width (mm).
      auto chassis = [rec, db](size_t at, int type) -> int {
          const ByteSpan row = sheet_row(db(), rec(), type);
@@ -1503,7 +1542,7 @@
          return r16(row, at);
      };
      auto size_text = [](int v, bool dash) { return text(dash && !v ? std::string("-") : std::to_string(v)); };
-@@ -518,7 +534,8 @@ Value make_car_value(GameNatives& n, std::shared_ptr<CarHandle> c) {
+@@ -518,7 +534,8 @@
      // getCurrentPower (0x1412A8): the power x 100 (+0x178) / 100 (0x1465D8) + 0.5, truncated. The online public test's is in the
      // player's unit (0x1310A8, its 0x133BF8), as its pages print the unit's name after it; the one in PS, for the events' entry
      // rules, is its getCurrentPowerUnitPS (0x131150).
@@ -1513,7 +1552,7 @@
      auto power_ps = [c] { return gt3r::ee::int_to_f(s32(c->power100)) / sim::F(100.0f); };
      car->method("getCurrentPower", [power_ps, st, in_unit](Vm&, const Value&, Args) {
          const sim::F v = in_unit ? power_ps() * sim::F(st->power_unit().factor) : power_ps();
-@@ -574,20 +591,17 @@ Value make_car_value(GameNatives& n, std::shared_ptr<CarHandle> c) {
+@@ -574,20 +591,17 @@
      });
 
      // The car table's flags.
@@ -1540,7 +1579,7 @@
      });
      car->method("isTireSelectable", [c, db](Vm&, const Value&, Args) {
          const ByteSpan row = db().row("ARCADEINFO_NORMAL", c->label);
-@@ -659,6 +673,16 @@ Value make_car_value(GameNatives& n, std::shared_ptr<CarHandle> c) {
+@@ -659,6 +673,16 @@
          return number(s32(p->price_bytes == 4 ? r32(row, size_t(p->price_at)) : r16(row, size_t(p->price_at))));
      });
      car->method("getEquipedParts", [rec, db](Vm&, const Value&, Args a) { return number(equipped(db(), rec().active(), arg_int(a, 0))); });
@@ -1557,7 +1596,7 @@
      // getParts(type, category): owned (the script pays and fits it itself).
      car->method("getParts", [rec, db](Vm&, const Value&, Args a) {
          const PartsType* p = type_of(arg_int(a, 0), japan_parts(db()));
-@@ -733,10 +757,9 @@ Value make_car_value(GameNatives& n, std::shared_ptr<CarHandle> c) {
+@@ -733,10 +757,9 @@
      // canTune(names...): one of the names is the car's tuner or one of its TUNER_LIST row's (0x140D68, every argument). The
      // tune shop asks with its dealer and the dealer's sub-tuner (canTune(dealer, DealerData.getSubTuner(dealer))), so
      // Nissan's shop tunes the NISMO cars and Toyota's the TRD ones.
@@ -1570,7 +1609,7 @@
          const ByteSpan list = db().db && db().db->table("TUNER_LIST") ? db().db->table("TUNER_LIST")->row(db().code(kCarTable, c->label) == kNoCode ? ~0u : u32(db().code(kCarTable, c->label))) : ByteSpan{};
          for (u8 t : list) {
              if (!t) break;
-@@ -869,7 +892,9 @@ Value make_car_value(GameNatives& n, std::shared_ptr<CarHandle> c) {
+@@ -869,7 +892,9 @@
              return arg_int(a, i, otherwise);
          };
          using gt3r::ee::F;
@@ -1581,7 +1620,7 @@
          // 0x5792F0: lo + (hi - lo) x a draw.
          auto between = [&random](F lo, F hi) { return (hi - lo) * F(random.next01()) + lo; };
          s32 paint = whole(1, -1), meters = whole(2, -1);
-@@ -969,12 +994,34 @@ Value make_car_value(GameNatives& n, std::shared_ptr<CarHandle> c) {
+@@ -969,12 +994,34 @@
          if (i >= 0 && i < 6) put_byte(kLsd[i], arg_int(a, 1));
          return Value{};
      });
@@ -1617,7 +1656,7 @@
              out.push_back(number(o < r.size() ? r[o] : 0));
          return Value::array(std::move(out));
      });
-@@ -983,6 +1030,8 @@ Value make_car_value(GameNatives& n, std::shared_ptr<CarHandle> c) {
+@@ -983,6 +1030,8 @@
      auto suspension_at = [](s32 i) -> u32 {
          if (i >= 0 && i < 8) return 0x146 + u32(i);
          static const u32 at[10] = {0x139, 0x13A, 0x140, 0x141, 0x13C, 0x13E, 0x142, 0x143, 0x14E, 0x14F};
@@ -1626,7 +1665,7 @@
          return i >= 8 && i < 18 ? at[i - 8] : 0;
      };
      car->method("getSuspensionSetting", [rec, suspension_at](Vm&, const Value&, Args a) {
-@@ -1078,6 +1127,11 @@ Value make_car_value(GameNatives& n, std::shared_ptr<CarHandle> c) {
+@@ -1078,6 +1127,11 @@
          std::memcpy(e.bytes.data(), rec().active(), sim::Equipment::kSize);
          // (A gearbox that cannot be set has no page of its own: its ratios as they are.)
          if (n > 0 && db().db) {
@@ -1638,7 +1677,7 @@
              sim::computed_gears(*db().db, db().program, e);
              auto ratio = [&e](int g) { return s32(s16(u16(e.bytes[0x110 + 2 * size_t(g)] | e.bytes[0x111 + 2 * size_t(g)] << 8))); };
              std::array<s32, 8> lo{}, hi{};
-@@ -1094,7 +1148,14 @@ Value make_car_value(GameNatives& n, std::shared_ptr<CarHandle> c) {
+@@ -1094,7 +1148,14 @@
          eq[0x12C] = eq[0x128], eq[0x12D] = eq[0x129];
          sim::Equipment e;
          std::memcpy(e.bytes.data(), eq, sim::Equipment::kSize);
@@ -1654,7 +1693,7 @@
          return Value{};
      });
      // The settings pages' charts (sim::Showroom::charts: 0x34B960 / 0x34B8E8 on the sheet in use with the car's
-@@ -1105,54 +1166,35 @@ Value make_car_value(GameNatives& n, std::shared_ptr<CarHandle> c) {
+@@ -1105,54 +1166,35 @@
      // the engine speed over the highest gear's top speed) at the gear's lowest and highest engine speeds.
      car->method("buildGearRatioData", [rec, db, point](Vm&, const Value&, Args a) {
          Database& d = db();
@@ -1725,7 +1764,7 @@
      });
      // The engine speeds of the spec (+0xBD rev limit, +0xBE shift limit, +0x110 the red line).
      auto engine_speed = [rec, db](u32 at) {
-@@ -1196,15 +1238,20 @@ void install_car_class(GameNatives& n, script::Module& menu) {
+@@ -1196,15 +1238,20 @@
      struct Order {
          const char* name;
          std::function<Value(Vm&, const Value&)> key;
@@ -1750,7 +1789,7 @@
              if (row.size() < at + size_t(bytes)) return Value::number(0);
              s64 v = bytes == 4 ? s64(r32(row, at)) : bytes == 2 ? s64(is_signed ? s16(r16(row, at)) : r16(row, at)) : s64(row[at]);
              return Value::number(float(v));
-@@ -1217,27 +1264,34 @@ void install_car_class(GameNatives& n, script::Module& menu) {
+@@ -1217,27 +1264,34 @@
              return v;
          };
      };
@@ -1796,7 +1835,7 @@
               // 0x43DDB0: whites, greys to black, then the hues from 120 degrees before red.
               const CarHandle* c = handle(car);
               if (!c) return Value::number(0);
-@@ -1245,6 +1299,8 @@ void install_car_class(GameNatives& n, script::Module& menu) {
+@@ -1245,6 +1299,8 @@
               const int i = s8(c->record().active()[0x18]);
               if (i < 0 || size_t(i) >= paints.size()) return Value::number(0);
               const Database::Paint& p = paints[size_t(i)];
@@ -1805,7 +1844,7 @@
               const float r = p.rgb[0] / 255.0f, g = p.rgb[1] / 255.0f, b = p.rgb[2] / 255.0f;
               const float mx = std::max({r, g, b}), mn = std::min({r, g, b}), v = mx, s = mx > 0 ? (mx - mn) / mx : 0;
               float h = 0;
-@@ -1255,15 +1311,25 @@ void install_car_class(GameNatives& n, script::Module& menu) {
+@@ -1255,15 +1311,25 @@
               return Value::number(key);
           }},
      };
@@ -1837,7 +1876,7 @@
              std::vector<Value> cars = *a[0].items();
              if (from_garage_order) std::stable_sort(cars.begin(), cars.end(), [&](const Value& x, const Value& y) {
                  const CarHandle *p = handle(x), *q = handle(y);
-@@ -1271,14 +1337,12 @@ void install_car_class(GameNatives& n, script::Module& menu) {
+@@ -1271,14 +1337,12 @@
              });
              std::vector<std::pair<Value, Value>> keyed;
              for (const Value& car : cars) keyed.emplace_back(key(vm, car), car);
@@ -1866,7 +1905,7 @@
 
  #include "base/log.h"
 
-@@ -32,7 +33,14 @@ using script::Vm;
+@@ -32,7 +33,14 @@
 
  namespace {
 
@@ -1882,7 +1921,7 @@
 
  bool write_file(const std::filesystem::path& p, const Bytes& b) { return host::write(p.string(), b); }
 
-@@ -49,26 +57,10 @@ std::vector<std::string> saved_replays(const std::string& data_dir) {
+@@ -49,26 +57,10 @@
      // (Each with its time, read once: the save folder can be a picked folder on Android, each look a question to its provider.)
      std::vector<std::pair<s64, std::string>> found;
      const std::filesystem::path dir = std::filesystem::path(data_dir) / "replays";
@@ -1902,16 +1941,17 @@
 -        const std::filesystem::path p = dir / e.name;
 -        if (e.dir) own_folder(p);
 -        else if (p.extension() == ".gt4rrep" || is_own_replay(p, e.size)) found.emplace_back(e.mtime, p.string());
-+        const auto p = dir / e.name;
-+        if (!e.dir && p.extension() == ".ttrp") found.emplace_back(e.mtime, p.string());
-     }
+-    }
 -    const std::filesystem::path card = std::filesystem::path(data_dir) / "memorycard";
 -    for (const host::HostDirEntry& e : host::entries(card.string()))
 -        if (e.dir) own_folder(card / e.name);
++        const auto p = dir / e.name;
++        if (!e.dir && p.extension() == ".ttrp") found.emplace_back(e.mtime, p.string());
++    }
      // The newest first (the names hold the date and time they were saved).
      std::sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.first != b.first ? a.first > b.first : a.second > b.second; });
      for (auto& f : found) out.push_back(std::move(f.second));
-@@ -141,6 +133,7 @@ ReplayRow rebuilt_row(GameNatives& n, const std::string& path, const Bytes& byte
+@@ -141,6 +133,7 @@
      row.kb = int((bytes.size() + 1023) / 1024);
      try {
          const race::ReplayFile f = race::ReplayFile::decode(bytes);
@@ -1919,7 +1959,7 @@
          row.title = f.title, row.course = f.course, row.time_ms = f.time_ms, row.bspec = f.bspec;
          if (!f.cars.empty()) row.car = f.cars[0].label;
          if (!f.mode.empty()) row.mode = f.mode, row.submode = f.submode, row.license = license_mode(f.mode);
-@@ -216,10 +209,8 @@ bool prologue_replay(GameNatives& n, const std::string& path) {
+@@ -216,10 +209,8 @@
  // Whether a replay is one of the running game's: Gran Turismo 4's are the card's own and ours not run in Prologue (one that
  // cannot be read is listed as such).
  bool this_games_replay(GameNatives& n, const std::string& path) {
@@ -1931,7 +1971,7 @@
      } catch (const std::exception&) {
          return true;
      }
-@@ -240,12 +231,12 @@ std::vector<std::string> replays_for(GameNatives& n, const std::string& mode) {
+@@ -240,12 +231,12 @@
      const std::string& course = g.ghost_course.empty() ? g.race.course : g.ghost_course;
      const std::string& car = g.ghost_car.empty() ? g.race.car : g.ghost_car;
      for (const std::string& path : all) {
@@ -1950,7 +1990,7 @@
          out.push_back(path);
      }
      return out;
-@@ -320,7 +311,7 @@ std::string usb_replay(Runtime& rt) {
+@@ -320,7 +311,7 @@
      for (const host::HostDirEntry& e : host::entries(dir)) {
          const std::filesystem::path p = e.dir ? std::filesystem::path(dir) / e.name / e.name : std::filesystem::path(dir) / e.name;
          const std::optional<u64> size = host::size(p.string());
@@ -1959,7 +1999,7 @@
          if (const std::time_t t = host::mtime(p.string()).value_or(0); last.empty() || t > newest) last = p.string(), newest = t;
      }
      return last;
-@@ -510,7 +501,7 @@ void install_replay_list(GameNatives& n, Object& manager, const std::string& mod
+@@ -510,7 +501,7 @@
          auto save = [s, files, over, made, weak, np, mode](Vm&, const Value&, Args) {
              const std::shared_ptr<Object> o = weak.lock();
              // (Over one of Gran Turismo 4's own: that one goes, a new one is written.)
@@ -1978,7 +2018,7 @@
  #include "gt4r/menu/faces_car.h"
  #include "gt4r/menu/stand_ins.h"
  #include "gt4r/photo/film.h"
-@@ -87,9 +90,12 @@ std::string SoundCall::text() const {
+@@ -88,9 +91,12 @@
  // The world
  // ---------------------------------------------------------------------------------------------
 
@@ -1991,7 +2031,7 @@
      load_options();
      vm_ = std::make_unique<Vm>([this](const std::string& name) -> std::optional<Bytes> {
          std::string path = name;
-@@ -129,6 +135,7 @@ Runtime::~Runtime() {
+@@ -130,6 +136,7 @@
      running_.clear();
      events_.clear();
      watchers_.clear();
@@ -1999,7 +2039,7 @@
      pages_.clear();
      render_context_ = {}, update_context_ = {};
      // (A diagnostic: GT4R_STUB_LOG=<file> gets each runtime's stand-ins, "count<tab>name" a line, appended.)
-@@ -219,7 +226,7 @@ void Runtime::install_natives() {
+@@ -220,7 +227,7 @@
              return object_value(e);
          }));
          // The named colors' table, filled by the online public test's script/MenuClassDefine where the program has one.
@@ -2008,7 +2048,7 @@
          // The manager the widget classes are registered with (script/MenuClassDefine).
          into.define("MManager", Vm::native("MManager", [r](Vm&, const Value&, Args) {
              auto m = std::make_shared<Object>("MManager");
-@@ -264,6 +271,15 @@ void Runtime::install_natives() {
+@@ -265,6 +272,15 @@
          install_logger_natives(*this, into);
          into.stubbed = true; // any other name of the program's is a stand-in
      });
@@ -2024,7 +2064,7 @@
      // Math (0x4ECD68 on the online public test): four functions of a number in radians.
      {
          auto math = std::make_shared<script::Module>();
-@@ -284,6 +300,7 @@ void Runtime::install_natives() {
+@@ -285,6 +301,7 @@
      // One object stands for both here: Prologue's scripts, written before the two were told
      // apart, open their pages and set the transition on the context onLoad is given.
      auto render = std::make_shared<Object>("MRenderContext");
@@ -2032,7 +2072,7 @@
      const std::shared_ptr<Object> update = render;
      update_context_ = object_value(update);
      render_context_ = object_value(render);
-@@ -331,6 +348,9 @@ void Runtime::install_natives() {
+@@ -332,6 +349,9 @@
          return Value::integer(found);
      };
      update->method("existGpbBinary", exists_fn);
@@ -2042,7 +2082,7 @@
      update->method("getStartPage", [](Vm&, const Value&, Args) { return Value{}; });
      auto translate_fn = [this](Vm&, const Value&, Args a) {
          // (the page's module, key) or (a module, a page of the text, key)
-@@ -459,6 +479,9 @@ void Runtime::install_natives() {
+@@ -460,6 +480,9 @@
      render->set("follow_mode", Value::integer(0));
      render->set("grab_widget", Value{});
      render->set("popup_widget", Value{});
@@ -2052,7 +2092,7 @@
      render->property("time_after_last_input", [this] { return Value::number(seconds_since_input()); });
  }
 
-@@ -593,6 +616,7 @@ std::string Runtime::translate(const Value& module, const std::string& page, con
+@@ -606,6 +629,7 @@
  // ---------------------------------------------------------------------------------------------
 
  void Runtime::unload_project() {
@@ -2060,7 +2100,7 @@
      page_music_.clear();
      running_.clear();
      events_.clear();
-@@ -1173,6 +1197,7 @@ void Runtime::open_page(std::shared_ptr<LiveWidget> page, bool replace, std::fun
+@@ -1186,6 +1210,7 @@
      if (std::find(pages_.begin(), pages_.end(), page) != pages_.end()) return;
      // A recent event (base/flight_recorder.h) before the page runs, so a crash while it loads names it.
      gt3r::flight_recorder::record("page", "%s/%s", project_name_.c_str(), page->name.c_str());
@@ -2068,7 +2108,7 @@
      pages_.push_back(page);
      autosave_due_ = true;
      note("page " + page->name);
-@@ -1214,6 +1239,7 @@ void Runtime::open_page(std::shared_ptr<LiveWidget> page, bool replace, std::fun
+@@ -1227,6 +1252,7 @@
          if (then) then();
          return Value{};
      };
@@ -2076,7 +2116,7 @@
      if (const Value initialize = page->handler("onInitialize"); !initialize.is_nil()) {
          try {
              vm_->then_call(initialize, {render_context_}, after);
-@@ -1260,7 +1286,7 @@ void Runtime::close_page(std::shared_ptr<LiveWidget> page) {
+@@ -1273,7 +1299,7 @@
      if (again != pages_.end()) pages_.erase(again);
      // Closing a page forgets the focus and the widget the cursor was in (0x22FA08): the page under it has its focus entered
      // again (its tool tip is back), as has a page opened again with the focus it had.
@@ -2085,7 +2125,7 @@
      autosave_due_ = true;
      note("page " + page->name + " closed");
      if (!replacing_ && !pages_.empty()) gt3r::flight_recorder::record("page", "%s/%s (back)", project_name_.c_str(), pages_.back()->name.c_str());
-@@ -1308,6 +1334,7 @@ void Runtime::mark_focus(LiveWidget& page) {
+@@ -1321,6 +1347,7 @@
  void Runtime::queue_focus_events() {
      for (const auto& page : pages_) mark_focus(*page);
      if (const std::shared_ptr<LiveWidget> now = pages_.empty() ? nullptr : pages_.back()->focus.lock(), seen = focus_seen_.lock(); !pages_.empty() && now != seen) {
@@ -2093,7 +2133,7 @@
          focus_seen_ = now;
          auto queue = [this](const std::shared_ptr<LiveWidget>& w, bool enter) {
              std::weak_ptr<LiveWidget> weak = w;
-@@ -1437,7 +1464,10 @@ void Runtime::dispatch_key(Key pressed, const std::shared_ptr<LiveWidget>& to) {
+@@ -1450,7 +1477,10 @@
              const bool prologue = is_prologue();
              if (k == Key::Accept || k == Key::Cancel || (prologue && k == Key::Start)) {
                  const bool accept = k != Key::Cancel;
@@ -2107,7 +2147,7 @@
                  e->set("widget", widget_value(target)), e->set("context", render_context_);
 --- a/vm.cpp
 +++ b/vm.cpp
-@@ -578,6 +578,11 @@ std::string format(const std::string& f, Args args) {
+@@ -578,6 +578,11 @@
 
  // Every value's: toString, toInt, toFloat.
  std::shared_ptr<Reference> value_method(const Value& self, const std::string& name) {
@@ -2119,7 +2159,7 @@
      if (name == "toString") return method("toString", self, [](Vm&, const Value& v, Args) { return Value::string(v.to_string()); });
      if (name == "toInt")
          // A string's: decimal, as atoi (hString's 0x314A40 -> 0x5A2F88: strtol base 10), so "0008" is 8.
-@@ -687,7 +692,24 @@ std::shared_ptr<Reference> string_method(const Value& self, const std::string& n
+@@ -687,7 +692,24 @@
  std::shared_ptr<Reference> array_method(const Value& self, const std::string& name) {
      using V = const Value&;
      auto items = [](V a) -> std::vector<Value>& { return *a.items(); };
@@ -2145,7 +2185,7 @@
      if (name == "push")
          return method("push", self, [items](Vm&, V s, Args a) {
              for (V v : a) items(s).push_back(v);
-@@ -889,6 +911,9 @@ struct Probe {
+@@ -889,6 +911,9 @@
  Vm::Vm(Loader loader) : loader_(std::move(loader)) {
      root_ = std::make_shared<Module>();
      root_->name = "main";
@@ -2155,7 +2195,7 @@
      // The class every script class names as its base.
      auto object = std::make_shared<Module>();
      object->name = "Object", object->parent = root_, object->is_class = true;
-@@ -1256,6 +1281,13 @@ std::shared_ptr<Reference> Vm::resolve(Frame& f, const std::vector<std::string>&
+@@ -1256,6 +1281,13 @@
          if (auto it = f.imported.find(first); it != f.imported.end()) at = it->second;
      for (auto s = f.scopes.rbegin(); !at && s != f.scopes.rend(); ++s)
          for (std::shared_ptr<Module> m = *s; !at && m; m = m->parent.lock()) {
@@ -2169,7 +2209,7 @@
              const std::shared_ptr<Variable> cell = m->find(first);
              at = m->is_class ? cell : bound_method(cell, Value::of(Kind::Module, m));
              if (const auto it = m->imported.find(first); !at && it != m->imported.end()) at = it->second;
-@@ -1305,7 +1337,11 @@ std::shared_ptr<Module> Vm::module_at(Frame& f, const std::vector<std::string>&
+@@ -1305,7 +1337,11 @@
      std::shared_ptr<Module> m;
      if (symbols[0] == root_->name) m = root_;
      else {
@@ -2184,7 +2224,7 @@
      for (size_t i = 1; i < parts; ++i) m = child(m, symbols[i], m->find(symbols[i]));
 --- a/race_natives.cpp
 +++ b/race_natives.cpp
-@@ -127,9 +127,10 @@ void fill_player_car(Runtime& rt, QuickWork& w, const std::string& label) {
+@@ -131,9 +131,10 @@
  const std::vector<std::string>& QuickWork::command_names() {
      static const std::vector<std::string> names = {
          "COMMAND_NOTHING",     "COMMAND_START",       "COMMAND_EXIT",        "COMMAND_REPLAY",      "COMMAND_DEMONSTRATION", "COMMAND_RECORDS",
@@ -2196,7 +2236,7 @@
      };
      return names;
  }
-@@ -140,7 +141,7 @@ QuickWork::QuickWork() {
+@@ -144,7 +145,7 @@
                               "IsQuickTuned", "IsDryCourse", "IsASpec", "IsBSpec", "BestMaxSpeed", "prize", "GrandPrize", "CanLogger",
                               "DisableLogger", "IsFinalSession", "carYear", "CourseLength", "Laps", "QuickTuneWeightLevel", "QuickTunePowerLevel",
                               "QuickTuneGearMaxSpeed", "QuickTuneGearMaxSpeedMin", "QuickTuneGearMaxSpeedMax", "QuickTuneTransmission",
@@ -2205,7 +2245,7 @@
                               // Prologue's: whether its license page opens on the test's guide (GuidePage, a demonstration
                               // in a scene view, ❓ not played here) or on the test's page (LicenseRoot).
                               "dispGuidePage",
-@@ -257,8 +258,11 @@ void install_race_natives(Runtime& rt, script::Module& menu) {
+@@ -274,8 +275,11 @@
              if (q->power >= 0 || q->car.empty()) return number(std::max(0, q->power));
              return number(row_figures(*r, q->car).power);
          });
@@ -2230,7 +2270,7 @@
  #include "gt4r/menu/photo_natives.h"
  #include "gt4r/save/card_icon.h"
  #include "gt4r/save/photo_file.h"
-@@ -21,6 +23,19 @@ using script::Vm;
+@@ -21,6 +23,19 @@
 
  namespace {
 
@@ -2250,7 +2290,7 @@
  // A photo of the card as a file object: what it stands for, and the picture its load read.
  struct PhotoFileObject : ListedFile {
      PhotoFileObject() : ListedFile("MMemoryCardFile") {}
-@@ -41,9 +56,8 @@ save::PhotoCard photo_card(Runtime& rt, int slot) {
+@@ -41,9 +56,8 @@
  constexpr s32 kFreeKb = 7999; // (always room: the save files are not a card's; 8,000 is the scripts' unformatted card)
 
  std::vector<u16> small_picture(const PhotoPicture& p) {
@@ -2262,7 +2302,7 @@
      return photo::icon_pixels(rgb, p.width, p.height);
  }
 
-@@ -289,7 +303,8 @@ bool install_photo_manager(GameNatives& n, Object& manager, const std::string& m
+@@ -289,7 +303,8 @@
      manager.method("isAutoSaveDisabled", [](Vm&, const Value&, Args) { return number(0); });
      for (const char* nothing : {"clearAutoSaveDisabled", "requestPause", "waitPause", "start", "restart"})
          manager.method(nothing, [](Vm&, const Value&, Args) { return Value{}; });
@@ -2272,7 +2312,7 @@
      manager.set("cursorPos", number(0));
 
      // The slide show's list: the card's LSTSLIDE file, read into the list the scripts give it. Its result as the replay
-@@ -375,13 +390,13 @@ bool install_photo_manager(GameNatives& n, Object& manager, const std::string& m
+@@ -375,13 +390,13 @@
      file->method("isInfoValid", [](Vm&, const Value&, Args) { return number(0); });
      for (const char* nothing : {"dump", "setNewFile"}) file->method(nothing, [](Vm&, const Value&, Args) { return Value{}; });
      file->property("size", [rt, slot, save_film] {
@@ -2296,7 +2336,7 @@
  #include "gt4r/menu/stage_motion.h"
 
  #include <algorithm>
-@@ -122,7 +123,7 @@ void CarMotion::set_car(const float trans[3], const float rotate[3]) {
+@@ -122,7 +123,7 @@
      for (int i = 0; i < 3; ++i) cur[i] = trans[i];
      cur_rx = rotate[0], yaw = rotate[1], cur_rz = rotate[2];
      spin_force = spin_velocity = 0;
@@ -2305,7 +2345,7 @@
  }
 
  void CarMotion::warp() {
-@@ -133,28 +134,14 @@ void CarMotion::warp() {
+@@ -133,28 +134,14 @@
 
  void CarMotion::fadein(bool in) {
      alpha = in ? 1.0f : 0.0f;
@@ -2338,7 +2378,7 @@
  CarModelObject::CarModelObject() : Object("MCarModel") {}
 --- a/game.cpp
 +++ b/game.cpp
-@@ -37,12 +37,14 @@ const Default kDefaults[] = {
+@@ -38,12 +38,14 @@
      {"auto_save", 1}, {"race_laps", 2}, {"tire_damage", 0}, {"automatic_gear", 1}, {"automatic_ghost", 1}, {"assist_asm", 1}, {"assist_tcs", 1},
      {"assist", 1}, {"difficulty", 0}, {"run_with_enemies", 0}, {"license_transmission_MT", 0}, {"penalty_type", std::string("NONE")},
      {"limit_favorite_car_only", 0}, {"limit_favorite_course_only", 0}, {"limit_enemies_to_favorite_car_only", 0},
@@ -2354,7 +2394,7 @@
      {"race_display_steering", 0}, {"race_display_meter", 1}, {"race_display_time", 1}, {"race_display_lap", 1}, {"race_display_position", 1},
      {"race_display_car_name", 1}, {"race_display_suggested_gear", 1}, {"race_display_g_meter", 1}, {"replay_2p_split", 1},
      {"replay_memory_card_slot", 0}, {"album_slide_effect", 1}, {"album_slide_play_time", 8}, {"album_slide_transition_time", 4},
-@@ -149,7 +151,7 @@ GameState::Unit power_unit_of(const std::string& u) {
+@@ -151,7 +153,7 @@
      if (u == "HP") return {std::bit_cast<float>(u32(0x3F7C76F2)), "HP"};
      if (u == "BHP") return {std::bit_cast<float>(u32(0x3F7C76F2)), "BHP"};
      if (u == "KW") return {std::bit_cast<float>(u32(0x3F3C49BA)), "kW"};
@@ -2363,7 +2403,7 @@
      if (u == "CV") return {1.0f, "CV"};
      if (u == "PF") return {1.0f, "PF"};
      return {1.0f, "PS"}; // (the program's text, 0x6AD370; Prologue's 0x578728)
-@@ -157,7 +159,7 @@ GameState::Unit power_unit_of(const std::string& u) {
+@@ -159,7 +161,7 @@
 
  GameState::Unit torque_unit_of(const std::string& u) {
      if (u == "FTLB") return {std::bit_cast<float>(u32(0x40E773EA)), "ft.lb"};
@@ -2372,7 +2412,7 @@
      return {1.0f, "kgf.m"};
  }
 
-@@ -346,7 +348,7 @@ void GameState::new_game() {
+@@ -367,7 +369,7 @@
  }
 
  void GameState::put_day(const DayEvent& e) {
@@ -2383,7 +2423,7 @@
      need_save = true;
 --- a/game_controllers.cpp
 +++ b/game_controllers.cpp
-@@ -49,6 +49,25 @@ void install_controllers(const std::shared_ptr<GameState>& held, Object& option)
+@@ -49,6 +49,25 @@
                                  set_port(*s, port, c);
                              });
      }
@@ -2417,7 +2457,7 @@
 
  #include "gt4r/menu/game_internal.h"
  #include "gt4r/menu/jpeg.h"
-@@ -81,7 +82,12 @@ std::shared_ptr<script::Reference> map_member(Runtime& rt, const std::string& n)
+@@ -81,7 +82,12 @@
 
  // USB memory: the photos as plain JPEG files, img0001.jpg on, in the data folder's photos/ (the program's /GT4/img%04d.jpg).
  Value out_usb(Runtime& rt) {
@@ -2431,7 +2471,7 @@
      namespace fs = std::filesystem;
      const fs::path dir = fs::path(rt.data_dir()) / "photos";
      host::make_dirs(dir.string());
-@@ -89,7 +95,7 @@ Value out_usb(Runtime& rt) {
+@@ -89,7 +95,7 @@
          char name[16];
          std::snprintf(name, sizeof name, "img%04d.jpg", i);
          if (host::exists((dir / name).string())) continue;
@@ -2440,7 +2480,7 @@
      }
      return Value::string("ERROR");
  }
-@@ -120,6 +126,13 @@ std::shared_ptr<script::Reference> render_member(Runtime& rt, const std::string&
+@@ -120,6 +126,13 @@
              photo_file_picture(*r, *file);
              return Value{};
          });
@@ -2465,7 +2505,7 @@
 
  #include <chrono>
 
-@@ -20,8 +22,7 @@ constexpr const char* kDemoKinds[5] = {"none", "autodemo", "menu", "replay", "sk
+@@ -20,8 +22,7 @@
  // 0x579358: the console's timer (0x5B8450: T0's count with its wraps) plus a draw of the program's small generator; here the
  // app's clock in microseconds.
  u32 timer_draw(GameNatives& n) {
@@ -2475,7 +2515,7 @@
  }
 
  } // namespace
-@@ -160,11 +161,14 @@ std::optional<DemoStep> autodemo_step(Runtime& rt, bool first) {
+@@ -160,11 +161,14 @@
              d.index = 0, d.card_at = 0, d.movie_left = s.option_int("demo_movie_interval", 3) - 1;
              if (const auto n = natives_of(rt)) d.card_seed = timer_draw(*n); // (0x434950)
          }
@@ -2490,7 +2530,7 @@
          d.more = next_demonstration(rt);
          if (d.type == 2) return DemoStep{d.name, d.arg, {}};
          if (d.type == 1 || d.type == 3) {
-@@ -177,8 +181,13 @@ std::optional<DemoStep> autodemo_step(Runtime& rt, bool first) {
+@@ -177,8 +181,13 @@
              }
          }
          if (d.type == 3 && !d.name.empty()) {
@@ -2508,7 +2548,7 @@
          }
 --- a/no_card.cpp
 +++ b/no_card.cpp
-@@ -85,6 +85,24 @@ const Rule kRules[] = {
+@@ -85,6 +85,24 @@
      {"MemoryCard", "broken_file_retry_confirm", 0, Do::LoadFailed},
  };
 
@@ -2533,7 +2573,7 @@
  // A folder's path in lines the dialog holds.
  std::string folded(const std::string& path) {
      constexpr size_t kLine = 44;
-@@ -158,10 +176,12 @@ bool matches_template(const std::string& text, const std::string& pattern) {
+@@ -158,10 +176,12 @@
 
  std::optional<CardAnswer> card_answer(Runtime& rt, const std::string& message) {
      if (rt.config().console_card) return std::nullopt;
@@ -2548,7 +2588,7 @@
          if (!text || text->empty() || !matches_template(message, *text)) continue;
          CardAnswer a{r.answer, {}};
          const std::string folder = n ? folded(n->card().folder()) : std::string();
-@@ -183,9 +203,35 @@ std::optional<CardAnswer> card_answer(Runtime& rt, const std::string& message) {
+@@ -183,9 +203,35 @@
  }
 
  void reword_card_texts(Project& project, const std::string& language) {
@@ -2584,7 +2624,7 @@
          {"MemoryCard", "You can turn off the power", "The game has been saved."},
          {"GTmodeProject::HomeRoot", "You can turn off the power", "The game has been saved."},
          {"GTmodeProject::TopRoot", "now saving", "Saving data..."},
-@@ -216,7 +262,11 @@ void reword_card_texts(Project& project, const std::string& language) {
+@@ -216,7 +262,11 @@
          {"PhotoShootProject::SaveDialog", "Slot2", "Slot 2"},
          {"PhotoShootProject::ModeDialog", "TOOLTIP|Quality", "Set image quality when saving. Higher quality means larger file size."},
      };
@@ -2597,7 +2637,7 @@
      // The US disc's licenses come from GT3 or, here, Prologue too (earlier_saves.h); the European disc's say Prologue already.
      const char* const kLicenses[2] = {"GTmodeProject::StatusRoot", "already withdrawn gt4p"};
      if (const std::string* t = project.text().find(kLicenses[0], kLicenses[1]); t && t->find("GT3") != std::string::npos)
-@@ -245,6 +295,8 @@ std::string save_game_now(Runtime& rt) {
+@@ -245,6 +295,8 @@
  }
 
  void autosave(Runtime& rt) {
@@ -2614,7 +2654,7 @@
 
  #include <algorithm>
  #include <cmath>
-@@ -68,6 +69,12 @@ struct Line {
+@@ -68,6 +69,12 @@
      std::vector<int> spaces; // a glyph's spaces before it on its line
      int space_count = 0;
      float pen = 0;
@@ -2627,7 +2667,7 @@
      bool soft = false;  // broken to fit, not at the text's own line end
      bool split = false; // within a word, at a hyphen
  };
-@@ -96,7 +103,7 @@ TextLayout lay_out(std::string_view s, const TextStyle& st, float x, float y, st
+@@ -96,7 +103,7 @@
      // A Latin glyph (0x492AC8): after a glyph of the same word its left offset and, unless it is a
      // digit, the font's pair spacing less the pair's kerning move it; the first of a word stands
      // at the pen.
@@ -2636,7 +2676,7 @@
          Line& line = lines.back();
          float d = 0;
          if (st.spacing.gt3) d = float(g.left - (prev ? kern(f, *prev, g) : 0));
-@@ -110,7 +117,8 @@ TextLayout lay_out(std::string_view s, const TextStyle& st, float x, float y, st
+@@ -110,7 +117,8 @@
          p.w = float(g.width) * scale_x, p.h = float(g.height) * scale_y;
          p.sx = g.atlas_x, p.sy = g.atlas_y, p.sw = g.width, p.sh = g.height;
          if (g.width && g.height) line.glyphs.push_back(p), line.spaces.push_back(line.space_count);
@@ -2646,7 +2686,7 @@
          prev = &g;
      };
      // The space, and a code the font does not have: the space's step, and the next glyph is the
-@@ -118,7 +126,7 @@ TextLayout lay_out(std::string_view s, const TextStyle& st, float x, float y, st
+@@ -118,7 +126,7 @@
      auto space = [&] {
          const FontGlyph* g = font.glyph(' ');
          const float step = g ? float(g->advance) : float(font.size / 2);
@@ -2655,7 +2695,7 @@
          ++lines.back().space_count;
          prev = nullptr;
      };
-@@ -126,7 +134,8 @@ TextLayout lay_out(std::string_view s, const TextStyle& st, float x, float y, st
+@@ -126,7 +134,8 @@
      size_t i = 0;
      // By words (`justify_width`) each word's last letter steps the pen by its own width (0x245C90 draws them one by one).
      const bool words = st.justify_width > 0 && st.last_by_width;
@@ -2665,7 +2705,7 @@
      while (i < s.size()) {
          note_width(i);
          if (words && (s[i] == ' ' || s[i] == '\n' || s[i] == '\v' || s[i] == '\x0e')) lines.back().pen -= last;
-@@ -138,6 +147,11 @@ TextLayout lay_out(std::string_view s, const TextStyle& st, float x, float y, st
+@@ -138,6 +147,11 @@
          else if (c >= 0xE0 && i + 2 < s.size()) c = ((c & 0xF) << 12) | ((u8(s[i + 1]) & 0x3F) << 6) | (u8(s[i + 2]) & 0x3F), n = 3;
          else if (c >= 0xC0 && i + 1 < s.size()) c = ((c & 0x1F) << 6) | (u8(s[i + 1]) & 0x3F), n = 2;
          i += n;
@@ -2677,7 +2717,7 @@
          if (c == '%' && i < s.size()) {
              const char m = s[i];
              if (m == '%') ++i; // a percent sign
-@@ -197,7 +211,9 @@ TextLayout lay_out(std::string_view s, const TextStyle& st, float x, float y, st
+@@ -197,7 +211,9 @@
                  p.w = float(font.kanji_width) * sx, p.h = float(font.kanji_height) * sy;
                  p.sw = u16(st.kanji->cell_width), p.sh = u16(st.kanji->cell_height);
                  line.glyphs.push_back(p), line.spaces.push_back(line.space_count);
@@ -2688,7 +2728,7 @@
                  prev = nullptr;
                  continue;
              }
-@@ -213,8 +229,8 @@ TextLayout lay_out(std::string_view s, const TextStyle& st, float x, float y, st
+@@ -213,8 +229,8 @@
              space();
              continue;
          }
@@ -2701,7 +2741,7 @@
      lines.back().pen -= last;
 --- a/faces_movie.cpp
 +++ b/faces_movie.cpp
-@@ -18,6 +18,6 @@ MovieFaceSettings movie_face_settings(const Widget& face) {
+@@ -18,7 +18,7 @@
 
  std::string movie_path(const std::string& root, const std::string& name) { return "mpeg/" + (root.empty() ? std::string("preview") : root) + "/" + name + ".pss"; }
 
@@ -2709,9 +2749,18 @@
 +double movie_frame_rate(const std::string& root) { return root == "main_pal" || root == "tt_pal" ? 25.0 : 30000.0 / 1001.0; }
 
  std::string movie_stills_path(const std::string& root) { return "mpeg/" + (root.empty() ? std::string("preview") : root) + "/course.ipic"; }
+
 --- a/mod_car_lists.cpp
 +++ b/mod_car_lists.cpp
-@@ -73,6 +73,23 @@
+@@ -18,6 +18,7 @@
+ // page (ArcadeProject::MakerRoot) lists MakerData `<nation>_makers` that have cars: the key goes on its country's.
+
+ #include "gt4r/formats/db/mod_cars.h"
++#include "tt/mod_course.h"
+ #include "gt4r/formats/db/mod_makers.h"
+ #include "gt4r/menu/game_internal.h"
+ #include "gt4r/menu/runtime_internal.h"
+@@ -73,6 +74,23 @@
      Database& d = n.db();
      if (!d.db) return;
      const db::ModCars& mods = d.db->mod_cars();
@@ -2735,3 +2784,12 @@
      for (const std::string& label : mods.labels()) {
          const db::ModCarDef* def = mods.def(label);
          const ByteSpan row = d.car_row(label);
+@@ -186,6 +204,8 @@
+ std::optional<std::pair<float, float>> mod_picture_size(Runtime& rt, const std::string& path) {
+     const std::shared_ptr<GameNatives> n = natives_of(rt);
+     if (!n || !n->db().db) return std::nullopt;
++    if (const auto course = rt.config().tourist_trophy() ? tt::mods::course_picture(*n->db().db, rt.reader(), path) : std::nullopt)
++        return std::pair{float(course->layout_width()), float(course->layout_height())};
+     const std::optional<db::ModPicture> p = n->db().db->mod_picture(path);
+     if (!p || p->png.empty() || !p->disc.empty()) return std::nullopt; // (a mod car's picture takes its stand-in's size)
+     try {

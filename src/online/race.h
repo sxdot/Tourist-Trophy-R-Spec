@@ -37,8 +37,8 @@ private:
     // four-wheel commands. No part of an in-memory object is sent.
     using Input = std::array<u8,16>;
     struct Frame {
-        std::array<Input,kRiders> controls{};
-        u8 out = 0, ghost = 0;
+        std::array<Input,kPlayers> controls{};
+        u16 out = 0, ghost = 0; // a bit per player
         bool operator==(const Frame&) const = default;
     };
     struct Decision {
@@ -63,14 +63,16 @@ private:
     double opened_, last_heard_, start_ = 0;
     u32 tick_ = 0, confirmed_ = 0, corrections_ = 0, first_finish_ = 0;
     bool go_ = false;
-    u8 retired_ = 0;
+    u16 retired_ = 0;
     Outcome official_;
     Frame last_;
+    std::array<Input,kPlayers> wire_{}; // the controls of the last decision on the ordered channel
     // Guest datagrams repeat recent samples. A delayed change may be
     // applied on the next step, never to a step already committed.
     static constexpr u32 kHistory = 6, kWindow = 30;
-    std::array<std::map<u32,Input>,kRiders> pending_;
-    std::array<u32,kRiders> next_input_{};
+    static_assert(kPlayers <= 16);
+    std::array<std::map<u32,Input>,kPlayers> pending_;
+    std::array<u32,kPlayers> next_input_{};
     std::deque<Input> sent_;
     std::deque<Decision> received_;
     std::deque<Prediction> predicted_;

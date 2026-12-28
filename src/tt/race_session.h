@@ -18,10 +18,11 @@ using gt4r::course::AiData;
 using gt4r::course::Runway;
 using gt4r::course::Vec3;
 
-// The traffic, contact, ranking and timing tables all have six seats.
-// Disc events, recordings and split battle keep TT's four-entry limit.
-constexpr int kMaxField = gt4r::sim::collide::kMaxBodies;
-static_assert(kMaxField == motion::Pairs::kCars && kMaxField == 6);
+// The traffic, contact, ranking and timing tables all have 32 seats.
+// The disc's own races and split battle keep TT's four entries.
+constexpr int kMaxField = motion::Pairs::kCars;
+constexpr int kDiscField = 4;
+static_assert(kMaxField == timing::kField && kMaxField == 32);
 
 // 33C240 calls 375CB8 before 33C2B0 calls the conductor. The tick
 // that decrements M+BC to zero already runs with the wheels released.
@@ -46,7 +47,7 @@ struct Rules {
     bool standing=false, disqualify=false, challenge=false, strict_judgment=false;
     unsigned active_steering=0;
     std::array<unsigned,2> steering_type{};
-    // The local game has two ports. An online grid has up to six
+    // The local game has two ports. An online grid has several
     // independently configured human entries and one view per machine.
     bool online=false;
     std::array<unsigned,kMaxField> online_steering{};

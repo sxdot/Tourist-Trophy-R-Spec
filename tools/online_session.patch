@@ -81,7 +81,7 @@
 +        // Only the session link speaks for this player. In particular a
 +        // direct guest-to-guest link can never announce a host decision.
 +        if (phase_ != Phase::Racing || c.peer || c.player < 0 || c.close_at ||
-+            !r.remaining() || r.remaining() > 256) return;
++            !r.remaining() || r.remaining() > 320) return;
 +        Event e;
 +        e.kind = Event::Kind::RaceData;
 +        e.player = u8(c.player);
@@ -122,7 +122,7 @@
  // --- race ---
 
 +void Session::send_race_data(ByteSpan data) {
-+    if (!joined() || phase_ != Phase::Racing || data.empty() || data.size() > 256) return;
++    if (!joined() || phase_ != Phase::Racing || data.empty() || data.size() > 320) return;
 +    Writer w;
 +    w.u8_(kMsgRaceData);
 +    w.bytes(data);

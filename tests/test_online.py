@@ -161,7 +161,7 @@ class OnlineGameTest(unittest.TestCase):
         glog, second = self.finish(guest, 1, 120)
         self.assertEqual(first, second)
         for log, lang in [(hlog, "french"), (glog, "german")]:
-            self.assertIn(f"group=ttr-eu-1.00/3 language={lang}", log)
+            self.assertIn(f"group=ttr-eu-1.00/4 language={lang}", log)
 
     def test_grid_and_bike_setup(self):
         # Preview a different circuit, change a CPU rider's skill, then

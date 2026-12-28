@@ -141,9 +141,18 @@ void TrackView::lighting(render::DrawOptions& o,const ViewPose& pose,
         c.focus_pos=focus;
         c.has_focus_pos=true;
     }
-    c.car_shade_count=int(std::min<size_t>(riders.size(),6));
+    // The shaders shade the road under six bikes: the nearest of a larger grid.
+    std::vector<const BikeVisual*> near;
+    for(const auto& rider:riders)near.push_back(rider.get());
+    if(near.size()>std::size(c.car_shade))std::stable_sort(near.begin(),near.end(),[&](const auto* a,const auto* b) {
+        const auto away=[&](const BikeVisual& v){
+            return render::length(Vec3{v.body_matrix.at(0,3),v.body_matrix.at(1,3),v.body_matrix.at(2,3)}-focus);
+        };
+        return away(*a)<away(*b);
+    });
+    c.car_shade_count=int(std::min(near.size(),std::size(c.car_shade)));
     for(int i=0;i<c.car_shade_count;++i) {
-        const auto& bike=*riders[i];
+        const auto& bike=*near[i];
         for(int k=0;k<3;++k)c.car_shade[i][k]=bike.body_matrix.at(k,3);
         c.car_shade[i][3]=std::clamp(bike.lighting.shadow,0.f,1.f);
     }

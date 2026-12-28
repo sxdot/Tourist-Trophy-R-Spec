@@ -1,6 +1,7 @@
 #include "tt/course_objects.h"
 #include "base/ee_math.h"
 #include "gt4r/race/posture_math.h"
+#include "tt/bike_traffic.h"
 #include "sim/exact/sparks.h"
 #include <algorithm>
 
@@ -371,7 +372,7 @@ CourseObjects::Planes CourseObjects::planes(const Bike& b) {
 
 void CourseObjects::step(const Gadgets& g,const Ground& ground,const Walls& walls,std::span<const Bike* const> bikes) {
     if(bodies_.size()!=g.placements.size())reset(g,ground);
-    std::array<Planes,gt4r::sim::collide::kMaxBodies> boxes{};
+    std::array<Planes,motion::Pairs::kCars> boxes{};
     reports_.clear();
     contacts_.assign(bikes.size(),0);
     impulses_.assign(bikes.size(),0);

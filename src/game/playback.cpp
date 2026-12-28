@@ -238,7 +238,7 @@ void ReplayShots::dive(const gt4r::race::ReplayScript& script) {
         clock.reset();
         requested_cut=dive_active=true;
     }
-    std::array<gt4r::race::CarState,4> cars{};
+    std::array<gt4r::race::CarState,tt::race::kMaxField> cars{};
     Director::World world;
     world.cars=riders.size();
     world.lap_length=race.field.length;

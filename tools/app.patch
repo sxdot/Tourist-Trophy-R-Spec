@@ -2813,6 +2813,14 @@
      std::string event;                // the line under the times ("L1/3   1'23.456")
      bool event_notice = false;        // the line is a notice of the race's (shown in a replay with its display off too)
      float event_opacity = 0;
+@@ -204,6 +216,7 @@
+     void draw_monitor_tires(float x0, float y0, float opacity, const HudState& s);
+     // The course's logo (piece/crs_logo/<course>.img, a Tex1 picture) for the replays' opening.
+     void set_course_logo(ByteSpan tex1);
++    void set_course_logo(const gt3r::Tex1::Image& picture); // a mod course's
+     // The 640 x 480 canvas on the screen.
+     // (`edge` -1: the canvas of the parts at the top, 1 of those at the bottom, which a picture narrower than 4:3 moves out to its
+     // edges; 0 the middle's)
 --- a/race_hud.cpp
 +++ b/race_hud.cpp
 @@ -1,5 +1,8 @@
@@ -3003,7 +3011,21 @@
  }
  
  RaceHud::~RaceHud() {
-@@ -832,7 +827,7 @@
+@@ -524,6 +519,13 @@
+     }
+ }
+ 
++void RaceHud::set_course_logo(const gt3r::Tex1::Image& picture) {
++    Impl& m = *impl_;
++    if (m.course_logo.texture) SDL_DestroyTexture(m.course_logo.texture), m.course_logo = {};
++    m.course_logo.texture = m.make_texture(picture);
++    m.course_logo.w = float(picture.layout_width()), m.course_logo.h = float(picture.layout_height());
++}
++
+ SDL_FRect RaceHud::canvas(float edge) {
+     const EdgeScope at(edge);
+     return to_ui(DisplayRect{0, 0, 640, 480});
+@@ -832,7 +834,7 @@
  
  std::string RaceHud::word(const std::string& key) const {
      if (impl_->words) {
@@ -3012,7 +3034,7 @@
          for (const std::string& page : impl_->words->pages())
              if (const std::string* s = impl_->words->find(page, key)) return *s;
      }
-@@ -924,7 +919,7 @@
+@@ -924,7 +926,7 @@
          draw_picture(watch, {left - 8 - watch.w, float(p->y) + 7 - watch.h, watch.w, watch.h}, kNeutral, o);
      }
      const bool with_total = cur == &total; // (0x3A2480: "Total Time" over the race's time, "Best Lap" over the best lap)
@@ -3021,7 +3043,7 @@
      if (const DisplayPlace* p = cur->find(element::kTotalTime); p && s.show_time)
          draw_text(times, race::place_x(*p, true), float(p->y), kCentered | kPlain, kTextGray, o, race::format_total_time(s.total_ms));
      if (const DisplayPlace* p = cur->find(element::kBestTime); p && s.show_time)
-@@ -964,21 +959,16 @@
+@@ -964,21 +966,16 @@
          shifted.emplace(f);
      }
      const float sx = s.split == 2 ? 203.0f - race::anchor_push(game_area::side()) : 320.0f;
@@ -3052,7 +3074,7 @@
      }
  }
  
-@@ -988,6 +978,14 @@
+@@ -988,6 +985,14 @@
  void RaceHud::Impl::draw_words(const HudState& s) {
      const float o = s.split ? s.opacity : 1.0f;
      const FontSpec times = font("hn_20R");
@@ -3067,7 +3089,7 @@
      if (const DisplayPlace* p = cur->find(element::kEventLine)) {
          draw_text(times, race::place_x(*p, true), float(p->y), kCentered, kTextGray, o * s.event_opacity, s.event);
          // A gap to another car or to a reference time (0x3A0E40, 0x3A1098: offset (32, 25) with the other car's picture,
-@@ -1023,14 +1021,28 @@
+@@ -1023,14 +1028,28 @@
      const Picture& rival = picture("point_rival");
      const bool lettered = s.letters.size() == s.cars.size() && !s.letters.empty(); // (the network races': carptr_0 .. carptr_5)
      auto letter = [&](size_t i) -> const Picture& { return picture("carptr_" + std::to_string(std::clamp(s.letters[i], 0, 5))); };
@@ -3098,7 +3120,7 @@
      } else if (!s.cars.empty()) {
          // The player's marker pulses twice a second: up in a tenth of a second, down in three.
          const float t = float(std::fmod(s.time, 0.5));
-@@ -1347,17 +1359,22 @@
+@@ -1347,17 +1366,22 @@
      // several times from last frame's angle to this one's.
      const float angle = race::needle_angle(value, min, max, a0, a1);
      if (!needle_set) last_angle = angle;
@@ -3127,7 +3149,7 @@
          v.insert(v.end(), {base_l, base_m, tip_m, base_l, tip_m, tip_l, base_m, base_r, tip_r, base_m, tip_r, tip_m});
      }
      triangles(v);
-@@ -1450,7 +1467,7 @@
+@@ -1450,7 +1474,7 @@
      // (a display faded out still shows its own words: FINISH and the points after the player's finish)
      const bool faded = s.opacity <= 0;
      if (faded && s.replay) return;
@@ -3136,7 +3158,7 @@
      // Touch screens: the parts at the bottom corners (the meters, the signs, the fuel) moved clear of the on-screen controls, by
      // where they were last drawn.
      const DisplayRect lower_right = race::take_lower_box(true), lower_left = race::take_lower_box(false);
-@@ -1516,7 +1533,7 @@
+@@ -1516,7 +1540,7 @@
          edge.reset();
          half_scope.reset();
          if (s.split == 1 && s.half == 1) edge.emplace(1);
@@ -3145,7 +3167,7 @@
          return;
      }
      const auto draw_logo = [&] {
-@@ -1607,6 +1624,7 @@
+@@ -1607,6 +1631,7 @@
      // the REPLAY sign (its message is set up hidden, 0x39B6D4: ✔ the original's replay in Display shows none).
      impl_->draw_map(s);
      impl_->draw_top(s);
@@ -3153,7 +3175,7 @@
      draw_plate();
      edge.reset(), edge.emplace(1);
      draw_car_name(s.show_meter);
-@@ -1615,11 +1633,9 @@
+@@ -1615,11 +1640,9 @@
          return;
      }
      if (!s.tooltip.empty() && !s.replay) impl_->draw_tooltip(s.tooltip, s.opacity);
@@ -3895,7 +3917,29 @@
  
  #include "base/log.h"
  #include "video/ipu.h"
-@@ -97,8 +97,9 @@
+@@ -46,6 +46,12 @@
+     if (found != still_textures_.end()) return found->second;
+     SDL_Texture*& t = still_textures_[name];
+     const auto at = still_at_.find(name);
++    if (at == still_at_.end() && course_photo)
++        if (const auto photo = course_photo(name)) {
++            t = SDL_CreateTexture(r_, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, int(photo->width), int(photo->height));
++            if (t) SDL_UpdateTexture(t, nullptr, photo->rgba.data(), int(photo->width) * 4), SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
++            return t;
++        }
+     if (at == still_at_.end() || size_t(at->second.first) + at->second.second > stills_.size()) return t;
+     try {
+         const gt3r::video::Frame frame = gt3r::video::decode_ipum(ByteSpan(stills_.data() + at->second.first, at->second.second));
+@@ -87,7 +93,7 @@
+         m->stacked = stacked;
+         const std::string path = menu::movie_path(root_, s.movie_name);
+         if (!vfs_.exists(path)) {
+-            LOG_WARN("Menu movie %s: not on the disc", path.c_str());
++            if (!still(s.movie_name)) LOG_WARN("Menu movie %s: not on the disc", path.c_str());
+             m->failed = true;
+         } else {
+             try {
+@@ -97,8 +103,9 @@
                  const float volume = s.audio ? volume_ : 0.0f;
                  LOG_INFO("Menu movie %s: %s, %.2f pictures a second", path.c_str(),
                           stacked ? "two fields a frame (interlace 1)" : "whole frames (interlace 0)", menu::movie_frame_rate(root_));
@@ -5125,7 +5169,7 @@
      const gt3r::net::Session& s = gt3r::net::online();
 -    const bool relayed = s.joined() && !s.session_code().empty();
 +    const int players = int(s.players().size());
-+    if (s.joined()) t.party_size = players, t.party_max = tt::online::kRiders;
++    if (s.joined()) t.party_size = players, t.party_max = tt::online::kPlayers;
 +    const bool relayed = tt::online::can_invite(s);
      if (relayed && show_join_code(app)) net::add_join_code(t, s.session_code());
      // The clock is the session's; it starts again only with another disc, the nearest thing to starting another game.
@@ -5284,3 +5328,22 @@
          // (a picture with nothing on it is none: the American disc's BMW logo)
          if (img && std::none_of(img->rgba.begin(), img->rgba.end(), [](u32 pixel) { return pixel >> 24; })) img.reset();
          if (img && img->width && img->height)
+--- a/menu_movies.h
++++ b/menu_movies.h
+@@ -8,6 +8,7 @@
+ #include "gt4r/menu/faces_movie.h"
+ #include "gt4r/menu/runtime.h"
+ #include "video/movie_player.h"
++#include "formats/tex1.h"
+ 
+ #include <SDL3/SDL_render.h>
+ 
+@@ -43,6 +44,8 @@
+     const std::string& root() const { return root_; }
+     // Whether films carry their alpha beside their colors (MMovieFace::expandAlpha).
+     std::function<bool()> expand_alpha;
++    // Tourist Trophy: a mod course has no movie. What its page shows instead.
++    std::function<std::optional<gt3r::Tex1::Image>(const std::string& name)> course_photo;
+     // The film of that kind drawn last this picture: its time (seconds; nullopt: none), and what a
+     // car standing in it reflects.
+     std::optional<double> film_time() const { return film_time_; }

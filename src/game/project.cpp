@@ -16,6 +16,7 @@
 #include "gt4r/menu/race_natives.h"
 #include "gt4r/audio/app_sound.h"
 #include "base/log.h"
+#include "tt/mod_course.h"
 #include <cstdlib>
 
 namespace tt::game {
@@ -129,6 +130,9 @@ menu::Runtime& ProjectScreen::configure(App& app) {
         runtime.push_event(menu::object_value(e));
     };
     movies.expand_alpha=[this]{return runtime.movie_expand_alpha;};
+    movies.course_photo=[&app](const std::string& name) {
+        return tt::mods::course_photo(*app.db(),[&app](const std::string& path){return app.vfs()->read(path);},name);
+    };
     drawer.draw_live=[this](const Widget& w,menu::Project* project,const std::string& page,
                            const menu::Rect& at,const SDL_FRect& dst,float opacity){paint(w,project,page,at,dst,opacity);};
     runtime.stream_playing=[this]{return host.sound() && host.sound()->menu().is_playing_stream();};

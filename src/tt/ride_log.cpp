@@ -86,7 +86,7 @@ gt4r::sim::Equipment RidePlan::equipment(gt4r::db::SpecDb& db,const tour::Events
     // bike substitution. The event preview skips the condition reset.
     if(slot && !preview && (mode==Mode::Practice || mode==Mode::Championship))eq.set_b(0x166,0);
     eq.set_b(0x18,u8(slot?(split()?second_paint:paints.at(slot-1)):paint));
-    eq.set_b(NumberPlate,u8(plates.at(slot)));
+    eq.set_b(NumberPlate,u8(plate(slot)));
     return eq;
 }
 
@@ -428,7 +428,7 @@ RideLog RideLog::read(const tour::Events& book,const File& f) {
     const auto* header=f.section(kSetup);
     const auto* pads=f.section(kPads);
     check(f.game=="tt" && header && pads && !header->empty() && header->size()<65536);
-    check(!f.cars.empty() && f.cars.size()<=4 && f.laps>0 && f.laps<=999);
+    check(!f.cars.empty() && f.cars.size()<=size_t(tt::race::kMaxField) && f.laps>0 && f.laps<=999);
     const auto d=IniDocument::parse({reinterpret_cast<const char*>(header->data()),header->size()});
     if(d.get("run","region").value_or("us")!=book.release.region)
         throw FormatError("This replay belongs to a different Tourist Trophy release.");

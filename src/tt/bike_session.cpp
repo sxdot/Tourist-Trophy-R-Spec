@@ -503,7 +503,7 @@ void Field::reset(size_t i,const ContactPose* pose) {
     for(u32 at:{0x50u,0x54u,0x58u})hull.number(at,0);
 }
 void Field::rebuild() {
-    if(bikes.empty() || bikes.size()>collide::kMaxBodies) throw gt3r::FormatError("Invalid starting grid");
+    if(bikes.empty() || bikes.size()>size_t(Pairs::kCars)) throw gt3r::FormatError("Invalid starting grid");
     bodies.resize(bikes.size());
     for(size_t i=0;i<bikes.size();++i) reset(i);
     collide::pair_tables(bodies);
@@ -528,7 +528,7 @@ void Field::report_contact(size_t index,int kind,int part,F strength) {
 }
 
 void Field::integrate() {
-    std::array<F,collide::kMaxBodies> rumble{};
+    std::array<F,Pairs::kCars> rumble{};
     std::vector<collide::CarIn> cars(bikes.size());
     for(size_t i=0;i<bikes.size();++i) {
         auto& body=bodies.at(i);

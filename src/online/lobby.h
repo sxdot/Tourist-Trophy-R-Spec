@@ -13,11 +13,12 @@ using gt3r::u16;
 using gt3r::u32;
 using gt3r::Bytes;
 
-constexpr int kRiders = tt::race::kMaxField;
+constexpr int kRiders = tt::race::kMaxField; // a race's grid: the players' bikes and the CPU bikes
+constexpr int kPlayers = net::kMaxPlayers;    // players in a lobby
 constexpr u16 kPort = 47654;
 // A manual invite link and a Discord Join must point to a lobby with a seat.
 inline bool can_invite(const net::Session& s) {
-    return s.joined() && s.in_lobby() && s.via_server() && s.players().size() < kRiders && !s.session_code().empty();
+    return s.joined() && s.in_lobby() && s.via_server() && s.players().size() < kPlayers && !s.session_code().empty();
 }
 
 // The same release ID is used for LAN advertisements and all session handshakes.

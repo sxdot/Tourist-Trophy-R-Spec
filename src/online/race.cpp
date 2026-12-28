@@ -17,7 +17,7 @@ Race::Race(net::Session& s, const Round& round, tt::race::Session& race, int hol
     : session_(s), round_(round), race_(race), hold_(u32(hold)), opened_(s.now()), last_heard_(opened_) {
     if (hold < 0 || !s.joined() || s.in_lobby() || !race.rules.online ||
         race.entries.size() != round.seats.size() || round.seats.size() > kRiders ||
-        round.local < 0 || round.local >= round.humans || round.humans != race.rules.players ||
+        round.humans > kPlayers || round.local < 0 || round.local >= round.humans || round.humans != race.rules.players ||
         round.seats.at(round.local).id != s.my_id()) throw gt3r::FormatError("Incomplete online race");
     for (int i = 0; i < round.humans; ++i)
         last_.controls[i] = encode({}, round.seats[i].bike.choice.manual);
@@ -88,11 +88,14 @@ void Race::receive(const net::Event& e) {
         if (e.player || tick != confirmed_ + received_.size() || received_.size() >= 512)
             return abort("Lost the host's race sequence");
         Decision d;
-        d.frame.out = r.u8_();
-        d.frame.ghost = r.u8_();
-        for (int i = 0; i < round_.humans; ++i) d.frame.controls[i] = sample();
+        d.frame.out = r.u16_();
+        d.frame.ghost = r.u16_();
+        const u16 changed = r.u16_();
+        for (int i = 0; i < round_.humans; ++i)
+            if (changed & (1u << i)) wire_[i] = sample();
+        d.frame.controls = wire_;
         d.checksum = r.u32_();
-        if (!r.ok() || !r.at_end() || (d.frame.out | d.frame.ghost) >= (1 << round_.humans))
+        if (!r.ok() || !r.at_end() || (d.frame.out | d.frame.ghost | changed) >= (1 << round_.humans))
             return abort("Invalid race update");
         received_.push_back(d);
         last_heard_ = session_.now();
@@ -112,7 +115,7 @@ void Race::read(const net::Event& e) {
     case K::RaceData: receive(e); break;
     case K::Retire:
         if (const int i = round_.slot(e.player); i >= 0 && i < round_.humans && !result(i).time)
-            retired_ |= u8(1u << i);
+            retired_ |= u16(1u << i);
         break;
     case K::Disconnected:
     case K::Rejected:
@@ -197,7 +200,7 @@ Race::Outcome Race::simulate(const Frame& f) {
     race_.field.no_contact = f.ghost | f.out;
     for (int i = 0; i < round_.humans; ++i) {
         auto& b = race_.field.bikes[i];
-        const bool out = f.out & (1u << i);
+        const bool out = (f.out >> i) & 1;
         b.state.byte(0x461, u8(out));
         if (!out && !race_.entries[i].finished) {
             pads[i] = decode(f.controls[i]);
@@ -214,7 +217,7 @@ Race::Outcome Race::simulate(const Frame& f) {
     for (size_t i = 0; i < round_.seats.size(); ++i) {
         const auto& e = race_.entries[i];
         auto& row = outcome.riders[i];
-        row = {e.place, e.laps, e.time, e.best, bool(f.out & (1u << i)), bool(f.ghost & (1u << i))};
+        row = {e.place, e.laps, e.time, e.best, bool((u32(f.out) >> i) & 1), bool((u32(f.ghost) >> i) & 1)};
         if (e.finished && !official_.riders[i].time) check = true;
     }
     if (check) outcome.checksum = digest();
@@ -289,7 +292,7 @@ void Race::step(const Pad& pad, bool manual) {
     f.ghost = 0;
     for (int i = 1; i < round_.humans; ++i) {
         const auto id = round_.seats[i].id;
-        if (!session_.player(id) && !result(i).time) retired_ |= u8(1u << i);
+        if (!session_.player(id) && !result(i).time) retired_ |= u16(1u << i);
         auto& q = pending_[i];
         if (const auto next = q.upper_bound(tick_); next != q.begin()) {
             // A burst can arrive entirely behind the predicted lead.
@@ -304,16 +307,23 @@ void Race::step(const Pad& pad, bool manual) {
         const auto silent = tick_ + 1 - next_input_[i];
         if (silent > kRate / 2) f.controls[i] = encode({}, last_.controls[i][3]);
         const auto limit = round_.rules.ghost_ms;
-        if (silent > kRate / 2 || (limit && session_.link(id).rtt_ms > limit)) f.ghost |= u8(1u << i);
+        if (silent > kRate / 2 || (limit && session_.link(id).rtt_ms > limit)) f.ghost |= u16(1u << i);
     }
     f.out = retired_;
     const auto outcome = simulate(f);
     net::Writer w;
     w.u32_(round_.revision);
     w.u32_(tick_ - 1);
-    w.u8_(f.out);
-    w.u8_(f.ghost);
-    for (int i = 0; i < round_.humans; ++i) w.bytes(f.controls[i]);
+    w.u16_(f.out);
+    w.u16_(f.ghost);
+    // Sixteen riders send to fifteen copies 60 times a second: only the controls that moved.
+    u16 changed = 0;
+    for (int i = 0; i < round_.humans; ++i)
+        if (f.controls[i] != wire_[i]) changed |= u16(1u << i);
+    w.u16_(changed);
+    for (int i = 0; i < round_.humans; ++i)
+        if (changed & (1u << i)) w.bytes(f.controls[i]);
+    wire_ = f.controls;
     w.u32_(outcome.checksum);
     session_.send_race_data(w.data);
     confirm(f, outcome, outcome.checksum);

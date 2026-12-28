@@ -2,6 +2,7 @@
 
 #include "gt4r/menu/project.h"
 #include "gt4r/menu/runtime.h"
+#include "tt/mod_course.h"
 
 namespace tt::studio {
 // TT popups share pictures with their open parent. In particular, the
@@ -22,6 +23,6 @@ inline const gt3r::Tex1::Image* picture(gt4r::menu::Runtime* runtime, gt4r::menu
         if (runtime->project_of(parent) == &project)
             if (auto* image = project.image(parent.name, path)) return image;
     }
-    return nullptr;
+    return mods::course_picture(*runtime, project, path); // (a mod course's: no pack has it)
 }
 } // namespace tt::studio

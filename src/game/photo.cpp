@@ -304,7 +304,7 @@ Bytes Shoot::negative(const Catalog& catalog)const {
 }
 Ride Shoot::develop(const Catalog& db,ByteSpan data) {
     auto film=Film::decode(data);
-    if(!film || !film->display || film->frames.size()!=2 || film->cars.empty() || film->cars.size()>4 ||
+    if(!film || !film->display || film->frames.size()!=2 || film->cars.empty() || film->cars.size()>size_t(tt::race::kMaxField) ||
        film->display->size()<16 || gt3r::rd32(*film->display,8)>65536)throw FormatError("Invalid TT film");
     const auto field=RideLog::File::decode(*film->display);
     const auto setup=RideLog::read(db.events,field);

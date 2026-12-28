@@ -4,8 +4,8 @@
 #include "gt4r/sim/rules_near.h"
 
 namespace tt::motion {
-// Directed, six-column tables. Diagonal values are inputs, normally
-// zero. Keep inactive entries untouched when bikes leave the race.
+// Directed tables with a column per bike (six on the disc, see
+// tools/big_grid.patch). Diagonal values are inputs, normally zero. Keep inactive entries untouched when bikes leave the race.
 using Pairs=gt4r::sim::rules::NearPairs;
 struct Traffic {
     std::array<gt4r::sim::rules::NearExtra,Pairs::kCars> driver{};

@@ -90,7 +90,7 @@ void Instruments::draw(Ui& ui,const tt::race::Session& race,const Ride& ride,int
         const auto& state=race.field.bikes[index].state;
         if(ride.online) {
             if(state.bytes[0x461])continue;
-            h.letters.push_back(ride.online->seats[index].place);
+            if(ride.online->seats.size()<=6)h.letters.push_back(ride.online->seats[index].place); // the disc has A to F
         }
         h.cars.push_back({state.get(0),-state.get(4)});
     }

@@ -49,7 +49,7 @@ class Setup final : public Screen {
     std::string error;
     NativePage native;
     std::vector<gt3r::PickerCourse> courses;
-    std::vector<std::string> laps;
+    std::vector<std::string> laps,fields;
     const Bike& selected() const { return db->bikes[db->bike(offer.model)]; }
 
     void grid() {
@@ -161,7 +161,7 @@ class Setup final : public Screen {
         } else if (!offer.timed()) {
             rows.heading("Starting grid");
             if(offer.mode != Mode::Duel)
-                rows.choice("Opponents",{"None","1","2","3"},offer.opponents,[this](size_t n){offer.opponents=int(n);grid();});
+                rows.choice("Opponents",fields,offer.opponents,[this](size_t n){offer.opponents=int(n);grid();});
             if (offer.opponents) {
                 for (size_t i=0;i<offer.grid.size();++i) {
                     const auto& rival=db->bikes[db->bike(offer.grid[i])];
@@ -183,6 +183,7 @@ public:
         if(std::find(db->circuits.begin(),db->circuits.end(),db->track(offer.track))==db->circuits.end())
             offer.track="tt_tsukuba";
         for (int i=1;i<=99;++i) laps.push_back(std::to_string(i));
+        for (int i=0;i<tt::race::kMaxField;++i) fields.push_back(i?std::to_string(i):"None");
         if(offer.grid.empty()) grid();
         rows.selected=1; // Course. Start still rides immediately.
         build(app);

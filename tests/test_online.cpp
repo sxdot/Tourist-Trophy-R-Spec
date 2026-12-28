@@ -83,9 +83,9 @@ struct Release {
     }
 };
 constexpr Release releases[] = {
-    {"SCUS-97502", "1.00", "ttr-us-1.00/3", "US 1.00"},
-    {"SCES-53372", "1.00", "ttr-eu-1.00/3", "Europe 1.00"},
-    {"SCPS-15105", "1.02", "ttr-jp-1.02/3", "Japan 1.02"},
+    {"SCUS-97502", "1.00", "ttr-us-1.00/4", "US 1.00"},
+    {"SCES-53372", "1.00", "ttr-eu-1.00/4", "Europe 1.00"},
+    {"SCPS-15105", "1.02", "ttr-jp-1.02/4", "Japan 1.02"},
 };
 
 void disc_checks(const gt4r::DiscInfo& loaded) {
@@ -338,8 +338,8 @@ void run(gt4r::Disc& image, gt4r::db::SpecDb& db, const tt::game::Catalog& catal
     host.race->leave();
     wait([&] { return guest.race->phase() == Race::Phase::Over; }, "host sent everyone back");
 }
-// Exercise the two seats beyond TT's ordinary offline limit with independent
-// sessions and controls. Keep a dropped peer out of the race without ending it.
+// A full lobby on a full grid: sixteen independent sessions and controls, the
+// rest of the 32 places CPU bikes. Keep a dropped peer out of the race without ending it.
 void full_room(gt4r::Disc& image, gt4r::db::SpecDb& db, const tt::game::Catalog& catalog) {
     const auto& disc = image.volume();
     const auto& info = image.info();
@@ -353,7 +353,7 @@ void full_room(gt4r::Disc& image, gt4r::db::SpecDb& db, const tt::game::Catalog&
         }
     };
     auto wait = [&](auto ready, const char* what) {
-        const auto end = net::now_ms() + 8000;
+        const auto end = net::now_ms() + 90000;
         while (!ready()) {
             pump();
             check(net::now_ms() < end, what);
@@ -367,9 +367,11 @@ void full_room(gt4r::Disc& image, gt4r::db::SpecDb& db, const tt::game::Catalog&
     rules.boost = 2;
     rules.ghost_ms = 0;
     rules.strict = true;
+    for (int i = kPlayers; i < kRiders; ++i) rules.cpu.push_back({{catalog.bikes.at(size_t(i) * 2).model}, i % 3});
+    rules.before = 10;
     host.lobby.publish(rules);
     const auto address = "127.0.0.1:" + std::to_string(host.session.port());
-    for (int i = 1; i < kRiders; ++i) {
+    for (int i = 1; i < kPlayers; ++i) {
         auto& guest = *peers.emplace_back(std::make_unique<Peer>(db, catalog, info));
         bike.model = catalog.bikes.at(i * 3).model;
         bike.control = i % 3;
@@ -383,27 +385,27 @@ void full_room(gt4r::Disc& image, gt4r::db::SpecDb& db, const tt::game::Catalog&
     auto all = [&](auto pred) {
         return std::ranges::all_of(peers, [&](const auto& peer) { return !peer || pred(*peer); });
     };
-    wait([&] { return all([](const Peer& p) { return p.session.players().size() == kRiders && p.lobby.grid_problem().empty(); }); }, "roster");
+    wait([&] { return all([](const Peer& p) { return p.session.players().size() == kPlayers && p.lobby.grid_problem().empty(); }); }, "roster");
     Peer extra(db, catalog, info);
     check(extra.session.join(address, "Extra", bike.model, 0), "ask to enter full room");
     wait([&] { extra.poll(); return !extra.error.empty(); }, "no refusal for extra rider");
-    check(extra.error.find("full") != std::string::npos, "seventh rider refused for wrong reason");
-    for (int i = 1; i < kRiders; ++i) peers[i]->lobby.ready(true);
-    wait([&] { return host.lobby.all_ready(); }, "six ready");
+    check(extra.error.find("full") != std::string::npos, "seventeenth rider refused for wrong reason");
+    for (int i = 1; i < kPlayers; ++i) peers[i]->lobby.ready(true);
+    wait([&] { return host.lobby.all_ready(); }, "all ready");
     host.session.load();
-    wait([&] { return all([](const Peer& p) { return p.match.has_value(); }); }, "six load");
+    wait([&] { return all([](const Peer& p) { return p.match.has_value(); }); }, "all load");
     auto bytes = tt::require(disc, "crs/" + rules.course);
     auto section = gt4r::course::CourseFile::parse(bytes).section(bytes, gt4r::course::kSlotRunway);
     auto road = gt4r::course::Runway::parse(section);
     auto ad = tt::require(disc, "crs/" + rules.course + ".ad");
-    for (int i = 0; i < kRiders; ++i) {
+    for (int i = 0; i < kPlayers; ++i) {
         check(peers[i]->match->local == i, "unexpected local rider");
         peers[i]->enter(disc, db, road, section, ad, false);
     }
-    wait([&] { return all([](const Peer& p) { return p.race->phase() == Race::Phase::Riding; }); }, "six start");
+    wait([&] { return all([](const Peer& p) { return p.race->phase() == Race::Phase::Riding; }); }, "all start");
     auto drive = [&](u32 until) {
         wait([&] {
-            for (int i = 0; i < kRiders; ++i) if (peers[i]) {
+            for (int i = 0; i < kPlayers; ++i) if (peers[i]) {
                 auto& race = *peers[i]->race;
                 Race::Pad pad;
                 pad.flags = 2;
@@ -413,25 +415,26 @@ void full_room(gt4r::Disc& image, gt4r::db::SpecDb& db, const tt::game::Catalog&
                 for (int k = 0; k < steps && race.simulated() < until; ++k) race.step(pad, i % 2);
             }
             return all([&](const Peer& p) { return p.race->confirmed() == until; });
-        }, "six inputs");
+        }, "all inputs");
         check(all([&](const Peer& p) { return p.race->digest() == host.race->digest(); }), "different worlds");
     };
-    drive(180);
-    for (int i = 0; i < kRiders; ++i) {
+    check(all([](const Peer& p) { return p.match->seats.size() == kRiders && p.match->humans == kPlayers; }), "CPU bikes missing");
+    drive(150);
+    for (int i = 0; i < kPlayers; ++i) {
         const auto& s = host.world->field.bikes.at(i).state;
         check(s.bytes[0x462] == i % 2 && s.bytes[0x6b9], "per-rider controls or shared judgment lost");
     }
     peers[2]->session.close();
     peers[2].reset();
-    drive(240);
+    drive(180);
     check(all([](const Peer& p) { return p.race->result(2).out && p.race->result(2).place == kRiders; }),
           "dropped rider still on grid");
     host.session.close();
     wait([&] { return all([](const Peer& p) { return p.race->phase() == Race::Phase::Over; }); }, "host disconnect");
-    std::cout << "six riders: seventh refused, all controls, disconnect and remaining riders passed\n";
+    std::cout << "sixteen riders and sixteen CPU bikes: seventeenth refused, all controls, disconnect and remaining riders passed\n";
 }
 
-// The extra two riders need a real place on TT's starting grids. Exercise
+// The riders past the painted marks need a real place on TT's starting grids. Exercise
 // the course loader and the first collision/clock steps for every layout.
 void layouts(const gt3r::Volume& disc, gt4r::db::SpecDb& db, const tt::game::Catalog& catalog, Lobby& lobby) {
     const auto bike = lobby.build({});
@@ -445,8 +448,8 @@ void layouts(const gt3r::Volume& disc, gt4r::db::SpecDb& db, const tt::game::Cat
         auto ad = tt::require(disc, "crs/" + name + ".ad");
         tt::race::Rules rules;
         rules.online = rules.standing = true;
-        rules.players = kRiders;
-        rules.places = {4, 5, 0, 1, 2, 3};
+        rules.players = kPlayers;
+        for (int i = 0; i < kRiders; ++i) rules.places.push_back((i + 4) % kRiders);
         rules.battle(0, 0, 0);
         tt::race::Session world(road, section, ad, rules);
         auto& field = world.field.bikes;
@@ -460,11 +463,11 @@ void layouts(const gt3r::Volume& disc, gt4r::db::SpecDb& db, const tt::game::Cat
                 check(std::hypot(a.x - b.x, a.z - b.z) >= 2, "overlapping bikes on " + name);
             }
         }
-        std::array<Race::Pad, kRiders> pads{};
+        std::array<Race::Pad, kPlayers> pads{};
         world.hold(pads, 1);
         world.tick(pads);
     }
-    std::cout << catalog.circuits.size() << " circuits: six-bike starts passed\n";
+    std::cout << catalog.circuits.size() << " circuits: full-grid starts passed\n";
 }
 
 void catalog_checks(gt4r::db::SpecDb& db, const tt::game::Catalog& catalog, Lobby& lobby) {

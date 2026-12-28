@@ -1,5 +1,6 @@
 #pragma once
 #include "game/visual.h"
+#include "tt/race_session.h"
 #include "gt4r/sim/collide.h"
 #include "race/billboards.h"
 #include "race/cinema_scene.h"
@@ -44,7 +45,7 @@ public:
     void upload(const tt::race::Session& session);
     void scenery(Items&,int player,CourseScene::View lists,const ViewPose&,float aspect,float far_plane,
                  bool unlimited,bool still);
-    std::array<std::optional<render::Mat4>,gt4r::sim::collide::kMaxBodies> last_body;
+    std::array<std::optional<render::Mat4>,tt::race::kMaxField> last_body;
     bool night(const render::DrawOptions&)const;
     void lighting(render::DrawOptions&,const ViewPose&,std::span<const std::unique_ptr<BikeVisual>>,
                   int hidden,render::Vec3 focus);

@@ -31,6 +31,11 @@ Results::Results(App& app,RaceHud& display,const tt::race::Session& race,const R
         first_round=championship && std::all_of(before.begin(),before.end(),[](int v){return v==0;});
         board.begin(bikes.size(),0,{hud.word("WordOfLap"),hud.word("WordOfLaps"),hud.word("Running")});
         follow(race,bikes);
+        if(bikes.size()>kResultRows) {
+            table=true;
+            for(const auto& track:library(app)->tracks)if(track.label==ride.track)course=track.name;
+            return;
+        }
     }
     const string path=school||challenge?"menu/"+menu_language(*app.db())+"/result_license.strb":"menu/common/result.strb";
     movie=std::make_shared<const Movie>(Movie::parse(required(*host.vfs(),path)));
@@ -135,6 +140,13 @@ Results::V Results::call(string op,const std::vector<V>& args) {
 }
 
 std::string Results::step(double dt) {
+    if(table) {
+        const auto& m=host.menu();
+        if(m.pressed(PadButton::Cross) || m.pressed(PadButton::Triangle) || m.pressed(PadButton::Start))return "exit";
+        for(const auto& a:host.pointer())
+            if(a.kind==gt3r::MenuAction::Kind::Click && next.contains(a.x,a.y))return "exit";
+        return {};
+    }
     if(!player)return {};
     const auto& m=host.menu();
     if(m.vertical())player->key(m.vertical()<0?0x26:0x28);
@@ -203,6 +215,12 @@ void Results::models(Ui& ui,std::span<const RaceHud::MovieExternal> ext,
 }
 
 void Results::draw(Ui& ui,const std::vector<std::unique_ptr<BikeVisual>>& bikes,render::DrawOptions options) {
+    if(table) {
+        std::vector<Standing> list;
+        for(const auto& row:rows)list.push_back({row.place,row.name,row.time,row.bike==0});
+        next=draw_standings(ui,"Race results",course,list,{},ui.touch()?"Continue":"{Cross} Continue");
+        return;
+    }
     gt4r::game_area::set_width(ui.width());
     if(!player)return;
     if(school && test.grade<3)hud.draw_license_targets(ui,goals);

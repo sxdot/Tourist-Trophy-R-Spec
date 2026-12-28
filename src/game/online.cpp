@@ -116,7 +116,7 @@ public:
         t.state = !net_.joined() ? "Finding a lobby" : net_.is_host() ? "Hosting" : "Waiting for the race";
         if (net_.joined()) {
             t.party_size = int(net_.players().size());
-            t.party_max = online::kRiders;
+            t.party_max = online::kPlayers;
         }
         return true;
     }
@@ -151,7 +151,7 @@ private:
         return address.find(':') == std::string::npos ? address + ":" + to_string(port_) : address;
     }
     std::optional<Lan> lan() const override {
-        return Lan{{{'T','T','R','L'}, 47648}, lobby_.disc().id, online::kRiders, loopback_};
+        return Lan{{{'T','T','R','L'}, 47648}, lobby_.disc().id, online::kPlayers, loopback_};
     }
     bool open_host(u16 port, std::string* error) override {
         for (int i = 0; i < 4 && port + i <= 65535; ++i)
@@ -258,7 +258,7 @@ private:
             l.positions.push_back(seat >= 0 ? race->result(seat).place : 0);
             l.laps.push_back(seat >= 0 ? std::min(race->result(seat).laps + 1, race->round().rules.laps) : 0);
         }
-        l.player_limit = online::kRiders;
+        l.player_limit = online::kPlayers;
         l.racing = race != nullptr || !net_.in_lobby();
         directory_.publish(std::move(l));
     }
@@ -592,7 +592,9 @@ private:
                 host_.before = std::min(host_.before, n);
             });
             for (int i = 0; i <= capacity(); ++i) f.offers.back().emplace_back(i ? to_string(i) : "None", i - int(rules.cpu.size()));
-            static const char* const places[] = {"1st", "2nd", "3rd", "4th", "5th"};
+            std::vector<std::string> places;
+            for (int i = 1; i <= online::kRiders; ++i)
+                places.push_back(to_string(i) + (i / 10 == 1 ? "th" : i % 10 == 1 ? "st" : i % 10 == 2 ? "nd" : i % 10 == 3 ? "rd" : "th"));
             if (!rules.cpu.empty()) {
                 rule("Players start", places[rules.before],
                     "The players start together in join order.", [this](int h) {
@@ -1023,7 +1025,7 @@ private:
         t["page"] = "room", t["title"] = host ? (lobby_name_.empty() ? std::string("Your Lobby") : lobby_name_) : !joined_name_.empty() ? joined_name_ : owner ? owner->name + "'s Lobby" : "Lobby";
         std::string head = host ? "Hosting" : "Joined";
         if (!host && net_.rtt_ms() > 0) head += "   ping " + to_string(int(net_.rtt_ms())) + " ms";
-        head += "   " + to_string(net_.players().size()) + " of " + to_string(online::kRiders) + " riders";
+        head += "   " + to_string(net_.players().size()) + " of " + to_string(online::kPlayers) + " riders";
         if (roster_extra_count()) head += "   +   " + to_string(roster_extra_count()) + " CPU";
         t["subtitle"] = head;
         if (net_.via_server()) {
@@ -1185,7 +1187,7 @@ private:
         add("Bikes", limits_text());
         add("Garage bikes", rules.garage ? "Allowed" : "Not allowed");
         add("Tires", tires_text(rules.tires));
-        add("Riders", to_string(net_.players().size()) + " of " + to_string(online::kRiders));
+        add("Riders", to_string(net_.players().size()) + " of " + to_string(online::kPlayers));
         add("CPU bikes", rules.cpu.empty() ? "None" : to_string(rules.cpu.size()));
         const auto why = ready_problem();
         add("Your bike", why.empty() ? "Allowed" : why);

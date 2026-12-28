@@ -1,5 +1,6 @@
 #include "game/online_race.h"
 #include "game/race_ui.h"
+#include "game/standings.h"
 #include "app/online_race_ui.h"
 #include "base/log.h"
 
@@ -126,7 +127,7 @@ void OnlineRide::draw(Ui& ui, const gt3r::render::Mat4& view, const gt3r::render
     const auto& grid = session.round();
     for (int i = 0; i < int(grid.seats.size()); ++i) {
         const auto& r = session.result(i);
-        bikes.push_back({grid.seats[i].name, char('A' + grid.seats[i].place), i == grid.local, r.out, r.time != 0, r.ghost, r.ghost ? "slow link" : ""});
+        bikes.push_back({grid.seats[i].name, grid.seats.size() <= 6 ? char('A' + grid.seats[i].place) : char(0), i == grid.local, r.out, r.time != 0, r.ghost, r.ghost ? "slow link" : ""});
         const auto& b = world_.field.bikes[i].state;
         labels.push_back(gt3r::online_race_label(i, {b.get(0x7f0), b.get(0x7f4) + 1.9f, b.get(0x7f8)}, view, proj, window));
     }
@@ -139,6 +140,19 @@ void OnlineRide::results(Ui& ui, const std::string& course) {
     const auto& round = session.round();
     const auto rows = order();
     const bool waiting = !session.finished() && gt3r::net::online().is_host();
+    if (rows.size() > 8) {
+        std::vector<Standing> list;
+        for (int i : rows) {
+            const auto& r = session.result(i);
+            list.push_back({r.place, round.seats[i].name, r.out ? "Retired" : r.time ? clock_text(r.time) :
+                            session.finished() ? "DNF" : "Lap " + std::to_string(r.laps + 1), i == round.local});
+        }
+        const int left = session.seconds_left();
+        back_ = draw_standings(ui, "Race results", course, list, left ? "Waiting for riders   " + std::to_string(left) + " s" : "",
+                               waiting ? "" : ui.touch() ? "Back to lobby" : "{Cross} Back to lobby");
+        results_shown_ = true;
+        return;
+    }
     const float pitch = ui.touch() ? 40 : 30;
     const float w = std::min(ui.safe().w - 16, 540.0f), h = 120 + pitch * float(rows.size());
     const float x = ui.safe().x + (ui.safe().w - w) / 2, y = ui.safe().y + (ui.safe().h - h) / 2;

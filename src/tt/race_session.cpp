@@ -299,6 +299,15 @@ Start Session::start(size_t i,int& crossings,bool& behind) const {
     // player's. Qualifying can put bikes behind the player.
     const size_t player=rules.places.empty()?n-1:size_t(rules.places[0]);
     float offset=float(int(player)-int(place))*spacing;
+    if(n>size_t(kDiscField) && !rules.online) {
+        // A larger grid closes up. Its front stays where a race of four
+        // has it and the rest of the field, player last, trails behind.
+        const float front=float(kDiscField-1)*spacing;
+        const float gaps=float(n-1);
+        const float tail=std::clamp(field.length*.45f-std::max(0.f,float(rules.approach)),gaps*8,std::max(gaps*8,600.f));
+        const float step=std::min(spacing,tail/gaps);
+        offset=float(int(player)-int(place))*step+std::min(0.f,front-gaps*step);
+    }
     const size_t grid=rules.online?place:i;
     if(rules.players>1 || rules.standing) offset=-float(grid)*4;
     float station=rules.start+offset;
@@ -315,6 +324,10 @@ Start Session::start(size_t i,int& crossings,bool& behind) const {
     if(rules.standing && !test) station-=6;
     // 3A1D50. Both riders move onto the riding line when either
     // side has a handicap. The sign selects the leading rider.
+    // More riders than painted marks: the rows go on behind the last one.
+    const bool behind_marks=(rules.online || n>size_t(kDiscField)) && rules.standing && !start_grid.empty() && grid>=start_grid.size();
+    if(float last;behind_marks && field.ground.distance_along(start_grid.back().pos,last))
+        station=rules.start+span(wrap(last),wrap(rules.start))-float(grid-start_grid.size()+1)*4;
     const auto handicap=gt4r::race::handicap_start(rules.handicap,i);
     if(handicap)station=rules.start+handicap->distance;
     // 2E9418 picks the starting driver from the signed grid
@@ -421,7 +434,7 @@ void Session::move_riders() {
 
 void Session::begin(bool demo) {
     const auto n=field.bikes.size();
-    if(n<1 || n>size_t(rules.online?kMaxField:4) || rules.players<1 || size_t(rules.players)>n)
+    if(n<1 || n>size_t(rules.players>1 && !rules.online?kDiscField:kMaxField) || rules.players<1 || size_t(rules.players)>n)
         throw FormatError("Invalid motorcycle field");
     if(rules.online && (!rules.standing || rules.players<2 || rules.disqualify || rules.entry_start || rules.trial))
         throw FormatError("Invalid online race rules");

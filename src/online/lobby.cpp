@@ -9,18 +9,18 @@
 namespace tt::online {
 using gt3r::FormatError;
 namespace {
-constexpr u8 kFormat = 1;
+constexpr u8 kFormat = 2;
 
 // Stock specs and course data differ even between the two NTSC discs.
-// All five European languages share one race database. The /3 suffix
-// keeps lobbies with protocol 8 course settings out of older LAN lists.
+// All five European languages share one race database. The /4 suffix
+// keeps lobbies of up to 32 bikes out of the lists of copies that end at six.
 struct DiscGroup {
     const char* key;
     const char* version;
     const char* code;
     const char* region;
     net::OnlineDisc disc() const {
-        return {std::string("ttr-") + code + "-" + version + "/3", std::string(region) + " " + version};
+        return {std::string("ttr-") + code + "-" + version + "/4", std::string(region) + " " + version};
     }
 };
 constexpr DiscGroup groups[] = {
@@ -118,7 +118,7 @@ Lobby::Lobby(net::Session& session, gt4r::db::SpecDb& db, const game::Catalog& c
     session_.set_game_version(version);
     session_.set_game_tag(net::GameTag{"ttr", version});
     session_.set_disc(disc_);
-    session_.set_player_limit(kRiders);
+    session_.set_player_limit(kPlayers);
 }
 
 BuiltBike Lobby::build(const BikeChoice& b) const {

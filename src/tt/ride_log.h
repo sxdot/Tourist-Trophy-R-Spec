@@ -58,11 +58,12 @@ struct RidePlan {
     void start_signs(gt4r::ProgramRandom&,gt3r::u32 timer,const RidePlan* recording,bool guide);
     std::string event;
     tour::Gear gear;
-    std::array<std::optional<tour::Gear>,3> rider_gear{};
+    std::array<std::optional<tour::Gear>,timing::kField-1> rider_gear{};
     tour::Tune tune;
     tour::ArcadeTune arcade;
-    std::array<int,3> paints{};
-    std::array<int,4> plates{-1,-1,-1,-1}; // by entry, independent of grid order
+    std::array<int,timing::kField-1> paints{};
+    std::array<int,4> plates{-1,-1,-1,-1}; // by entry, independent of grid order. A larger grid has none past these
+    int plate(size_t slot)const {return slot<plates.size()?plates[slot]:-1;}
     std::string mode_name()const;
     int submode()const;
     tt::race::Rules rules(const tour::Events&)const;

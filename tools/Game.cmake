@@ -45,7 +45,7 @@ endforeach()
 # Change the shared include path when the set changes, so an incremental
 # build cannot mix two layouts of e.g. StreamPlayer in the same binary.
 set(tt_headers "")
-foreach(patch IN ITEMS input audio sound_index course signal_script signal tooltip own_picture pss movie tyre_smoke online_session mod_bikes)
+foreach(patch IN ITEMS input audio sound_index course signal_script signal tooltip own_picture pss movie tyre_smoke online_session mod_bikes big_grid)
     file(STRINGS "${CMAKE_CURRENT_LIST_DIR}/${patch}.patch" headers REGEX "^--- a/.*[.]h$")
     list(APPEND tt_headers "${patch}" ${headers})
 endforeach()
@@ -104,6 +104,7 @@ tt_component(audio audio car_sound.h car_sound.cpp course_sound.h course_sound.c
     race_playlist.cpp)
 tt_component(formats/sound sound_index sound_index.h sound_index.cpp)
 tt_component(formats/db mod_bikes mod_cars.h mod_cars.cpp)
+tt_component(sim big_grid rules_near.h)
 tt_component(formats/model signal_script model_script.h model_script.cpp)
 tt_component(race signal animated_models.h animated_models.cpp course_scene.h course_scene.cpp gadget_bodies.h)
 # Keep both Online line evaluators. TT selects the cyclic variant on
@@ -137,7 +138,7 @@ list(REMOVE_ITEM tt_core "${CMAKE_SOURCE_DIR}/src/gt4r/sim/ai/entrant.cpp"
 list(APPEND tt_core "${tt_lines}/entrant.cpp" "${tt_lines}/course_lines.cpp" "${tt_cameras}/dive_camera.cpp" "${tt_cameras}/race_flow.cpp" "${tt_cameras}/start_camera.cpp")
 target_include_directories(gt4r_engine BEFORE PUBLIC "${tt_include}")
 set_property(TARGET gt4r_engine PROPERTY SOURCES "${tt_core}")
-set(tt_patched app.h app.cpp presence.h presence.cpp benchmark.cpp menu_movies.cpp app_identity.h app_settings.cpp screen_hub.cpp screen_settings.cpp
+set(tt_patched app.h app.cpp presence.h presence.cpp benchmark.cpp menu_movies.h menu_movies.cpp app_identity.h app_settings.cpp screen_hub.cpp screen_settings.cpp
     screen_setup.cpp lobby_side.cpp screen_controls.cpp device_test.cpp screen_saves.cpp screen_save_editor.cpp camera_editor.cpp course_picker.h disc_letters.cpp
     gpu_context.cpp view3d.cpp menu_cars.h menu_cars.cpp menu_cursor.h menu_pointer.h menu_loading.h menu_advertise.h menu_page_drawer.h menu_slides.h vfs.cpp race_hud.cpp race_hud.h race_photo.cpp replay_script.cpp)
 set(tt_glows lamp_glows.cpp lamp_glows.h)
@@ -170,7 +171,7 @@ list(REMOVE_ITEM tt_patched vfs.cpp gpu_context.cpp view3d.cpp replay_script.cpp
 list(REMOVE_ITEM tt_core "${CMAKE_SOURCE_DIR}/src/gt4r/race/replay_script.cpp")
 # The menu and the simulation use the same spec and engine converters.
 # Build them below both callers to keep the static library graph acyclic.
-set(tt_bike_sources "${tt_root}/src/tt/bike_setup.cpp" "${tt_root}/src/tt/bike_engine.cpp" "${tt_root}/src/tt/mod_rig.cpp")
+set(tt_bike_sources "${tt_root}/src/tt/bike_setup.cpp" "${tt_root}/src/tt/bike_engine.cpp" "${tt_root}/src/tt/mod_rig.cpp" "${tt_root}/src/tt/mod_course.cpp")
 set_source_files_properties(${tt_bike_sources} "${tt_include}/gt4r/formats/db/mod_cars.cpp" PROPERTIES INCLUDE_DIRECTORIES "${tt_root}/src")
 list(APPEND tt_core "${tt_overlay}/gt4r/app/replay_script.cpp" ${tt_bike_sources})
 set_property(TARGET gt4r_engine PROPERTY SOURCES "${tt_core}")

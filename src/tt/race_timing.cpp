@@ -532,7 +532,7 @@ int Split::record(int rider,int index,u32 ms,u32& last,SectorTime& sector) {
         lap=index;
         frozen=count=0;
     }
-    if(frozen<0 || frozen>count || count<0 || count>=6) return 0;
+    if(frozen<0 || frozen>count || count<0 || count>=kField) return 0;
     int pos=count;
     while(pos>frozen && ms<time[pos-1]) {
         time[pos]=time[pos-1];
