@@ -1327,6 +1327,9 @@ class Race final:public TrackScreen {
         if(high)detail_plan.begin(host.detail_budget(),{*host.gpu(),*views[p],pose.eye,pose.view,
                         projection},views[p]->stats().triangles,riders.size());
         else detail_plan.stop();
+        if(project)for(size_t i=0;i<riders.size();++i)
+            if(!(network && network->session.result(int(i)).out))
+                riders[i]->cast(items,race->field.bikes[i],pose.eye,pose.near);
         std::array<size_t,tt::race::kMaxField+1> offsets{};
         static const bool trace=std::getenv("TTR_TRACE_VIDEO")!=nullptr;
         for(size_t i=0;i<riders.size();++i) {
@@ -1338,7 +1341,7 @@ class Race final:public TrackScreen {
             auto& rider=*riders[i];
             auto& previous=track_view->last_body.at(i);
             const auto chosen=rider.add(items,race->field.bikes[i],own?camera:-1,own && pose.body_hidden,
-                                        frame,lens,false,{project,full && previous?&*previous:nullptr,
+                                        frame,lens,false,{full && previous?&*previous:nullptr,
                                                        WheelTurn::mode(!split,own),&clip});
             if(full)previous=rider.body_matrix;
             else previous.reset();
@@ -1399,7 +1402,7 @@ class Race final:public TrackScreen {
             settings.lighting_shading=decltype(settings.lighting_shading)::Original;
             settings.tire_spray=decltype(settings.tire_spray)::Original;
         }
-        if(photo)shoot->sample(items,photo->ahead);
+        if(photo)shoot->sample(items,pose,photo->ahead);
         else if(!preview)draw_bikes(p,pose,aspect,target,camera,split,settings.use_full_lighting());
         if(!split)scene->add_after_items(items);
         light.guard_near=pose.near;
@@ -1490,14 +1493,20 @@ class Race final:public TrackScreen {
             back.offset={0,.2f,.2f};
             back.body_roll=.65f;
             auto look=custom_pose(b,back,true);
-            auto projection=render::perspective(.345f,m.w/m.h,.07f,scene->far_clip()*100);
+            constexpr float mirror_near=.07f;
+            auto projection=render::perspective(.345f,m.w/m.h,mirror_near,scene->far_clip()*100);
             projection.at(0,0)*=-1;
             items.clear();
             scene->add_items(items,look.eye,split?CourseScene::View::HalfMirror:CourseScene::View::Mirror);
             gt4r::race::scenery_multiply(items,0,items.size(),scene->scenery_fix());
             BikeDetail::View mirror;
             mirror.forced=host.car_detail()==gt4r::settings::CarDetail::Full?0:2;
-            for(size_t i=0;i<riders.size();++i)if(i!=size_t(target) && !(network && network->session.result(int(i)).out))
+            auto behind=[&](size_t i) {
+                return i!=size_t(target) && !(network && network->session.result(int(i)).out);
+            };
+            for(size_t i=0;i<riders.size();++i)if(behind(i))
+                riders[i]->cast(items,race->field.bikes[i],look.eye,mirror_near);
+            for(size_t i=0;i<riders.size();++i)if(behind(i))
                 riders[i]->add(items,race->field.bikes[i],-1,false,frame,mirror);
             gt4r::race::light_at_picture_scale(items,0,scale);
             ui.fill(m.x-2,m.y-2,m.w+4,m.h+4,{12,12,12,210});

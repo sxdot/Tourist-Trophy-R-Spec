@@ -1,5 +1,6 @@
 #include "game/visual.h"
 #include "gt4r/formats/model/car_model.h"
+#include "gt4r/race/car_visual.h"
 #include "gt4r/race/picture_scale.h"
 #include "base/log.h"
 #include <algorithm>
@@ -66,6 +67,11 @@ void Projection::draw(Items& items,const GpuModel* shape,const Mat4& body)const 
     item.alpha=alpha;
     item.in_order=true;
 }
+void Projection::toward(Vec3 eye,float near) {
+    if(near<=0)return;
+    const float k=near/(near+gt4r::race::CarVisual::kShadowDepthBias);
+    matrix=translate(eye*(1-k))*scale({k,k,k})*matrix;
+}
 Projection Projection::onto(Vec3 at,Vec3 n,Vec3 shear,float alpha) {
     const Vec3 ray{shear.x,-1,shear.z};
     const float d=dot(n,ray);
@@ -90,12 +96,35 @@ u32 shadow_color(const CourseScene* course) {
     return rgb;
 }
 
+// The plane a shadow lies on, as the ground's rise per metre in x and z. The
+// triangle under the tire is no measure of it: on a curb's slope, less than
+// half a meter wide, the plane would run into the road or the grass beside it
+// and lose the far part of the shadow. So take the rise out to where the
+// shadow of the rider's head falls, and across the shadow between its sides.
+Vec3 shadow_slope(const gt4r::course::Runway& road,Vec3 at,Vec3 under,Vec3 shear) {
+    constexpr float reach=1.3f,side=.6f;
+    const float len=length(shear);
+    const Vec3 along=len>.01f?shear*(1/len):Vec3{1,0,0};
+    const Vec3 across{-along.z,0,along.x};
+    // No ground there, or a step up or down to another level: go on as
+    // the triangle under the bike does.
+    auto rise=[&](Vec3 way,float distance) {
+        const float own=dot(under,way)*distance;
+        float y=0;
+        if(!road.height_at(at.x+way.x*distance,at.z+way.z*distance,at.y+.6f+std::max(own,0.f),y))return own;
+        return std::abs(y-at.y)>.1f+.5f*distance?own:y-at.y;
+    };
+    const float tip=std::max(len*reach,side);
+    const float left=rise(across,side),right=rise(-across,side);
+    return along*(rise(along,tip)/tip)+across*((left-right)/(2*side));
+}
+
 Projection cast_shadow(const CourseScene& scene,const gt4r::race::CarLight& light,Vec3 at) {
     const auto& road=scene.road();
     int triangle=-1;
     float y=0;
     if(!road.height_at(at.x,at.z,at.y+.6f,y,&triangle) || at.y-y>5)return {};
-    Vec3 normal{0,1,0};
+    Vec3 under{};
     if(triangle>=0 && size_t(triangle)<road.triangles.size()) {
         const auto& t=road.triangles[triangle];
         auto corner=[&](int i) {
@@ -103,7 +132,7 @@ Projection cast_shadow(const CourseScene& scene,const gt4r::race::CarLight& ligh
             return Vec3{p.x,p.y,p.z};
         };
         auto n=cross(corner(1)-corner(0),corner(2)-corner(0));
-        if(length(n)>.0001f)normal=normalize(n);
+        if(std::abs(n.y)>.0001f)under={-n.x/n.y,0,-n.z/n.y};
     }
     const auto& env=scene.env();
     constexpr float deg=std::numbers::pi_v<float>/180;
@@ -115,6 +144,7 @@ Projection cast_shadow(const CourseScene& scene,const gt4r::race::CarLight& ligh
         shear=lamp.shear;
         strength=lamp.alpha;
     }
-    return Projection::onto({at.x,y+.015f,at.z},normal,shear,strength);
+    const auto slope=shadow_slope(road,{at.x,y,at.z},under,shear);
+    return Projection::onto({at.x,y+.015f,at.z},normalize(Vec3{-slope.x,1,-slope.z}),shear,strength);
 }
 } // namespace tt::game

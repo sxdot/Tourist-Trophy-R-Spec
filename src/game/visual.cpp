@@ -275,6 +275,26 @@ Mat4 BikeVisual::body_of(const motion::Machine& bike) {
     const auto& s=bike.state;
     return translate(point(s,0x7f0))*rotate_y(s.get(0x590))*rotate_x(s.get(0x588))*rotate_z(-s.get(0x58c));
 }
+void BikeVisual::cast(Items& items,const motion::Machine& bike,Vec3 eye,float near) {
+    if(!track)return;
+    const auto& s=bike.state;
+    const auto pos=point(s,0x7f0);
+    const auto joints=motion::bike_joints(model.rig,bike.input());
+    auto project=[&](Vec3 at) {
+        const auto light=gt4r::race::car_light(track->road(),track->env(),at,at.y+.6f);
+        auto cast=cast_shadow(*track,light,at);
+        cast.toward(eye,near);
+        return cast;
+    };
+    auto cast=project(pos);
+    if(s.read().half(0x69e)<0)cast.alpha*=.56f;
+    shadow.draw(items,cast,motion::render_matrix(joints.body),model.transforms(joints));
+    auto rider=[&](Human& figure,bool detached) {
+        figure.cast(items,detached?project(figure.position()):cast);
+    };
+    if(rider_visible)rider(human,separated);
+    if(passenger_visible)rider(*passenger,passenger_separated);
+}
 BikeDetail::Selection BikeVisual::add(Items& items,const motion::Machine& bike,int camera,bool hidden,int picture,
                                       const BikeDetail::View& view,bool ghost,Shading shading) {
     const auto& s=bike.state;
@@ -286,20 +306,6 @@ BikeDetail::Selection BikeVisual::add(Items& items,const motion::Machine& bike,i
     if(track) {
         auto pos=point(s,0x7f0);
         lighting=gt4r::race::car_light(track->road(),track->env(),pos,pos.y+.6f);
-    }
-    if(track && shading.project_shadow) {
-        auto cast=cast_shadow(*track,lighting,point(s,0x7f0));
-        if(s.read().half(0x69e)<0)cast.alpha*=.56f;
-        shadow.draw(items,cast,body,parts);
-        auto shadow_rider=[&](Human& figure,bool detached) {
-            if(detached) {
-                const auto p=figure.position();
-                const auto light=gt4r::race::car_light(track->road(),track->env(),p,p.y+.6f);
-                figure.cast(items,cast_shadow(*track,light,p));
-            } else figure.cast(items,cast);
-        };
-        if(rider_visible)shadow_rider(human,separated);
-        if(passenger_visible)shadow_rider(*passenger,passenger_separated);
     }
     if(hidden)return {};
     const auto selection=detail.select(view,body,parts);

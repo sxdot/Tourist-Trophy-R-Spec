@@ -213,7 +213,8 @@ Shoot::Shoot(App& app,RaceHud& hud,const Ride& request,Session& session,PhotoRow
     else finder=std::make_unique<RacePhotoPause>(app,&hud,std::move(camera),scene,offer.game);
 }
 
-void Shoot::sample(Items& items,float t) {
+void Shoot::sample(Items& items,const ViewPose& lens,float t) {
+    Items bikes; // (after every shadow: BikeVisual::cast)
     // Interpolate dynamic pivots and the rider's IK targets in world space.
     // The suspended game keeps its own springs, inputs and collision state.
     for(size_t i=0;i<riders.size();++i) {
@@ -254,8 +255,10 @@ void Shoot::sample(Items& items,float t) {
         display.passenger_visible=false;
         if(display.passenger && a.passenger && b.passenger)
             show(*display.passenger,*a.passenger,*b.passenger,display.passenger_separated,display.passenger_visible);
-        riders[i]->add(items,bike,-1);
+        riders[i]->cast(items,bike,lens.eye,lens.near);
+        riders[i]->add(bikes,bike,-1);
     }
+    items.insert(items.end(),bikes.begin(),bikes.end());
 }
 
 Bytes Shoot::negative(const Catalog& catalog)const {

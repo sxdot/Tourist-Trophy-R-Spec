@@ -49,7 +49,7 @@ public:
     using Draw=std::function<void(Ui&,SDL_FRect,const Exposure&)>;
     Shoot(App&,RaceHud&,const Ride&,Session&,PhotoRows&,const CourseScene&,int,const ViewPose&,
           const gt4r::race::ReplayScript&,Draw,const ExposurePair* best=nullptr);
-    void sample(Items&,float ahead);
+    void sample(Items&,const ViewPose& lens,float ahead);
     void render(Ui& ui){finder->render(ui);}
     bool update(App&,double dt,const Catalog&);
     static Ride develop(const Catalog&,ByteSpan);

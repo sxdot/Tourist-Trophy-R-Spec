@@ -27,6 +27,10 @@ using Outfit=tour::Gear;
 struct Projection {
     render::Mat4 matrix;
     float alpha=0;
+    // A race's shadows are tested against the ground a little nearer the
+    // eye than they lie, at the same place on the picture. A curb or a
+    // verge above the plane under the bike then doesn't cover them.
+    void toward(render::Vec3 eye,float near);
     void draw(Items&,const render::GpuModel*,const render::Mat4&)const;
     static Projection onto(render::Vec3 at,render::Vec3 normal,render::Vec3 shear,float alpha);
 };
@@ -119,15 +123,18 @@ struct BikeVisual {
     void show_riders(const tt::race::Session&,size_t slot);
     void update(const tt::race::Session&,size_t slot,bool reset);
     void studio(Items&,const riding::EditorMotion&,const Form&,const RiderFrame&,posture::F steer,const Projection&);
+    // The shadow on the ground. Every bike's goes before the first bike:
+    // its depth is nearer than its place, so it would darken a bike's
+    // wheels where they were already drawn.
+    void cast(Items&,const motion::Machine&,render::Vec3 eye,float near);
     struct Shading {
-        bool project_shadow;
         const render::Mat4* previous;
         WheelTurn::Mode wheels;
         const render::Mat4* clip;
     };
     BikeDetail::Selection add(Items&,const motion::Machine&,int camera,bool hidden=false,int picture=0,
                               const BikeDetail::View& view={},bool ghost=false,
-                              Shading shading={true,nullptr,WheelTurn::Mode::Still,nullptr});
+                              Shading shading={nullptr,WheelTurn::Mode::Still,nullptr});
     struct View {ViewPose pose; float look=0; int sound_mode=0;};
     View camera(const motion::Machine& bike,const motion::RoadGround&,int id,bool rear,const view::Filters&,float free_look=0,bool shake=true) const;
 };

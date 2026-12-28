@@ -169,6 +169,7 @@ and [session checks](../tests/test_session.py).
 | T64 | Used the rider's brake commands for the HUD. | Compare both brake bars on the Route 5 approach. |
 | T65 | Selected the fitted exhaust's sound bank instead of the stock bank. | Change the exhaust in the garage and inspect the request. |
 | T66 | Restored separate spark visibility for Battle and replay. | Suppress sparks during Battle while retaining smoke and replay effects. |
+| T67 | Kept the bike's shadow whole beside a curb: its plane follows the ground across the shadow, and it takes GT4's depth bias. | Ride over the right-hand curb after the start of Apricot Hill. |
 
 ## Maintaining this record
 
