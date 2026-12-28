@@ -460,7 +460,7 @@ void layouts(const gt3r::Volume& disc, gt4r::db::SpecDb& db, const tt::game::Cat
             check(std::isfinite(a.x + a.y + a.z + a.heading), "invalid online grid on " + name);
             for (int j = 0; j < i; ++j) {
                 const auto& b = field[j].start;
-                check(std::hypot(a.x - b.x, a.z - b.z) >= 2, "overlapping bikes on " + name);
+                check(std::hypot(a.x - b.x, a.z - b.z) >= 2, "overlapping bikes on " + name + ": " + std::to_string(field[j].start.slot) + " and " + std::to_string(field[i].start.slot));
             }
         }
         std::array<Race::Pad, kPlayers> pads{};

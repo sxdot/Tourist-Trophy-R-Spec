@@ -505,7 +505,19 @@
      garage->method("pickup", [self, s, of_label, named](Vm& vm, const Value&, Args a) {
          if (s->riding_car >= 0 && size_t(s->riding_car) < s->garage.size() && s->garage[size_t(s->riding_car)].record)
              entry_from_record(self->db(), s->garage[size_t(s->riding_car)]);
-@@ -1360,10 +1405,13 @@
+@@ -1096,7 +1141,10 @@
+         else s->available_cars.erase(arg_text(a, 0));
+         return Value{};
+     });
+-    g.method("isCourseAvailable", [s](Vm&, const Value&, Args a) { return number(s->all_available || s->available_courses.count(arg_text(a, 0)) > 0); });
++    // (a mod's course is open to every rider: no race of the disc unlocks it)
++    g.method("isCourseAvailable", [s, d = &db()](Vm&, const Value&, Args a) {
++        return number(s->all_available || s->available_courses.count(arg_text(a, 0)) > 0 || (d->db && tt::mods::mod_course(*d->db, arg_text(a, 0))));
++    });
+     g.method("setCourseAvailable", [s](Vm&, const Value&, Args a) {
+         if (arg_int(a, 1, 1)) s->available_courses.insert(arg_text(a, 0));
+         else s->available_courses.erase(arg_text(a, 0));
+@@ -1360,10 +1408,13 @@
      }
      auto file = std::make_shared<Object>("MMemoryCardFile");
      // A real card: a data folder; and the stand-in's card "connected".
@@ -520,7 +532,7 @@
          if (!console) return number((there() && !self->unreadable) || (s->card.has_game_data && !self->card().connected()) ? 0 : 1);
          return number(!s->card.connected ? -1 : there() || s->card.has_game_data ? 0 : 1);
      });
-@@ -1402,7 +1450,16 @@
+@@ -1402,7 +1453,16 @@
          return Value::array({text("OK"), object_value(game)});
      });
      // saveNew(manager, title): the save made anew; save(manager): written over.
@@ -538,7 +550,7 @@
          if (!s->card.connected) return text("DEVICE_ERROR");
          if (!console && real()) { // (a new game beside the one there)
              if (there()) *self->card_save = self->library().open(self->library().new_card(), self->codes(), self->rt.reader());
-@@ -1419,7 +1476,16 @@
+@@ -1419,7 +1479,16 @@
          s->card.has_game_data = true, s->need_save = false;
          return text("OK");
      });
@@ -556,7 +568,7 @@
          if (!s->card.connected) return text("DEVICE_ERROR");
          if (!console && real()) {
              const bool ok = self->write_game(a.size() > 1 ? a[1].to_string() : std::string("Game Data")) == save::Result::Ok;
-@@ -1469,7 +1535,9 @@
+@@ -1469,7 +1538,9 @@
      // is formatted: 8,000 less a KB for its directory, the game's save and Gran Turismo 4's own replays on it (❓ the
      // program's count of a real card's clusters is not followed). The replays the race keeps are in the data folder's
      // replays/, not on the card: as many as the player likes.
@@ -567,7 +579,7 @@
          if (!console) return 7999; // (8,000 is the scripts' unformatted card)
          if (!real()) return s->card.free_kb;
          s32 used = 1 + std::max(0, self->card().used_kb());
-@@ -1772,7 +1840,8 @@
+@@ -1772,7 +1843,8 @@
  void install_game_natives(Runtime& rt, script::Module& menu) {
      auto n = std::make_shared<GameNatives>(GameNatives{rt, rt.config(), std::make_shared<Database>(), nullptr, nullptr, nullptr, nullptr});
      n->database->rt = &rt;
@@ -577,7 +589,7 @@
      g_natives_of(rt, n);
      rt.keep_alive(n);
      Runtime* r = &rt;
-@@ -1790,6 +1859,7 @@
+@@ -1790,6 +1862,7 @@
          if (name.size() >= 8 && name.compare(name.size() - 8, 8, "_carlist") == 0) add_mod_cars_to_lists(*g, into);
          add_mod_wheels_to_lists(*g, into);
          add_mod_events_to_lists(*g, into);
@@ -585,7 +597,7 @@
          add_mod_makers_to_menus(*g); // (once Gran Turismo mode's script made its NationData)
          shorten_tune_shop_wait(*r, vm);
      };
-@@ -1812,6 +1882,7 @@
+@@ -1812,6 +1885,7 @@
          // that name), the retail one the disc has: config-main, or Prologue's config-prologue.
          static_fn(*cls, "getConfigScriptFile", [r](Vm&, const Value&, Args) {
              if (const std::string own = program_config_name(*r); !own.empty()) return text(own);
@@ -593,7 +605,7 @@
              for (const char* name : {"config-main", "config-prologue"})
                  if (r->reader()(std::string("config/") + name + ".adc")) return text(name);
              return text("config-main");
-@@ -1898,17 +1969,26 @@
+@@ -1898,17 +1972,26 @@
          static_fn(*cls, "GetMusicRegionCode", [r](Vm&, const Value&, Args) { return text(r->region()); });
          static_fn(*cls, "GetProductCode", [r](Vm&, const Value&, Args) {
              const std::string& p = r->config().product; // ("BASCUS-97436": the card folder's two letters, then the code)
@@ -622,7 +634,7 @@
          static_fn(*cls, "GetStaticWideMode", [](Vm&, const Value&, Args) { return number(0); });
          static_fn(*cls, "GetDnasCode", [](Vm&, const Value&, Args) { return number(0); });
          static_fn(*cls, "GetMaxMemorySize", [](Vm&, const Value&, Args) { return number(32 * 1024 * 1024); });
-@@ -1946,16 +2026,33 @@
+@@ -1946,16 +2029,33 @@
          auto cls = make_class(menu, "MUnit");
          auto miles = [s] { return s->option_text("unit_velocity") == "MPH"; };
          static_fn(*cls, "GetUnitOfVelocity", [s](Vm&, const Value&, Args) { return text(s->velocity_unit().name); });
@@ -661,7 +673,7 @@
          static_fn(*cls, "GetUnitOfMass", [](Vm&, const Value&, Args) { return text("kg"); }); // (whatever the options' units are)
          static_fn(*cls, "GetCourseLengthString", [miles](Vm&, const Value&, Args a) {
              char b[32];
-@@ -2003,7 +2100,8 @@
+@@ -2003,7 +2103,8 @@
          // (0x5792E8, 0x5792F0). In the EE's arithmetic.
          auto cls = make_class(menu, "MRandom");
          GameNatives* global = n.get();
@@ -671,7 +683,7 @@
              if (a.size() < 2) return Value{};
              using gt3r::ee::int_to_f;
              const s32 lo = arg_int(a, 0), hi = arg_int(a, 1);
-@@ -2012,13 +2110,17 @@
+@@ -2012,13 +2113,17 @@
                  const sim::F d(own.next01());
                  return number(gt3r::ee::to_int((int_to_f(hi) - int_to_f(lo)) * d + int_to_f(lo)));
              }
@@ -691,7 +703,7 @@
              return object_value(o);
          };
      }
-@@ -2047,7 +2149,11 @@
+@@ -2047,7 +2152,11 @@
          Runtime::Config cfg = n->config;
          auto car = [d, n](const std::string& label) {
              d->get(n->config);
@@ -704,7 +716,7 @@
          };
          static_fn(*cls, "IsExist", [car](Vm&, const Value&, Args a) { return number(car(arg_text(a, 0)) != nullptr); });
          static_fn(*cls, "GetCarLabel", [](Vm&, const Value&, Args a) { return a.empty() ? text("") : text(a[0].to_string()); });
-@@ -2079,11 +2185,15 @@
+@@ -2079,11 +2188,15 @@
              const ByteSpan r = row(a);
              return number(r.size() > at ? r[at] : 0);
          }; };
@@ -723,7 +735,7 @@
              return [row, d, at, list, none, modulo](Vm&, const Value&, Args a) {
                  const ByteSpan r = row(a);
                  if (r.size() <= at) return text(none);
-@@ -2105,17 +2215,11 @@
+@@ -2105,17 +2218,11 @@
          static_fn(*cls, "GetCountry", named(0x0E, &ProgramTables::countries, "none", 0));
          static_fn(*cls, "GetCategory", named(0x11, &ProgramTables::categories, "no categorised", 100));
          static_fn(*cls, "GetCarLogoName", named(0x10, &ProgramTables::tuners, "none", 0));
@@ -744,7 +756,7 @@
          static_fn(*cls, "NotForSell", flag(0));
          static_fn(*cls, "RaceForbidden", flag(2));
          static_fn(*cls, "IsTestCar", flag(5));
-@@ -2295,6 +2399,15 @@
+@@ -2295,6 +2402,15 @@
              if (r.size() < 0x0C || !units) return text("");
              return text(units->at(u32(r[8]) | u32(r[9]) << 8 | u32(r[10]) << 16 | u32(r[11]) << 24));
          });
@@ -760,7 +772,7 @@
          static_fn(*cls, "GetID", [d, n](Vm&, const Value&, Args a) {
              db::SpecDb* db = d->get(n->config);
              const db::Labels* labels = db ? db->labels("COURSE") : nullptr;
-@@ -2351,7 +2464,7 @@
+@@ -2351,7 +2467,7 @@
          cls->construct = [r = &rt](Vm&, Args a) {
              auto c = std::make_shared<Object>("MColorObject");
              // (a named color of the online public test's, by its number or its name: the parts become that color's)

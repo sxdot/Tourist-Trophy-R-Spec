@@ -1147,6 +1147,10 @@ void mod_challenge(const gt3r::Volume& v,const Events& plain,const string& dir) 
     check(own.grid.front().car==label && own.grid.back().car==from.grid.back().car,"Mod challenge riders");
     check(own.data.course=="tt_mini" && own.data.laps==4,"Mod challenge course and laps");
     check(!book.event("ttc01_honda_cbr600rr_05").mod && book.event("ttc01_honda_cbr600rr_05").unit==from.unit,"Disc challenge unchanged");
+    const auto* arcade=db.labels("ARCADEINFO_NORMAL");
+    const auto arcade_id=arcade?arcade->id(label):std::nullopt;
+    const auto entries=arcade_id?db.table("ARCADEINFO_NORMAL")->row(*arcade_id):gt3r::ByteSpan{};
+    check(entries.size()>=32 && db.labels("RACE")->id(key)==gt3r::rd32(entries,24),"Challenge page opens the mod's own race");
     check(book.challenges.size()==plain.challenges.size()+1 && book.prizes.size()==plain.prizes.size()+1,"Mod challenge lists");
     check(book.licenses==plain.licenses && !book.prizes[plain.prizes.size()-1].mod && book.prizes.back().mod,"Disc prizes keep their numbers");
 

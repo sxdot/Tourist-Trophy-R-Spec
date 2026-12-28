@@ -309,7 +309,23 @@
      for (const std::string& t : db.table_names()) {
          if (t.rfind("CAR_NAME_", 0) == 0) {
              const std::string lang = t.substr(9);
-@@ -1153,6 +1199,40 @@
+@@ -1102,6 +1148,7 @@
+ 
+     // ARCADEINFO_NORMAL (by the car's label: its Arcade events, rows of RACE, and its dirt and snow versions at entries 6 and 7,
+     // ENEMY_CARS rows {car, its set, its settings}) and TUNER_LIST (the tuners that tune it), the donor's under the car's label.
++    std::optional<u32> arcade_row;
+     if (const std::optional<u32> a = id_of("ARCADEINFO_NORMAL", d.donor)) {
+         const ByteSpan ar = disc_row("ARCADEINFO_NORMAL", *a);
+         Bytes row(ar.begin(), ar.end());
+@@ -1121,6 +1168,7 @@
+         const u32 id = new_id(d.label, "ARCADEINFO_NORMAL", 0);
+         out.labels_["ARCADEINFO_NORMAL"].emplace_back(d.label, id);
+         out.rows_["ARCADEINFO_NORMAL"].emplace_back(id, std::move(row));
++        arcade_row = id;
+     }
+     // [opponent] races: an ENEMY_CARS row of the car as sold (no settings of its own, as the pools' cars), added to the end of
+     // each race's pool (RACES/<35, row>: u32 count, u32 0, then {u32 row, u32 table 38, s64 paint + 1, -1 the race's choice}).
+@@ -1153,6 +1201,43 @@
          }
          if (!joined) st.warnings.push_back("[opponent] races: no race of this disc with a pool of opponents matches");
      }
@@ -345,12 +361,15 @@
 +            out.labels_["RACE"].emplace_back("ttc01_" + d.label, id);
 +            out.rows_["RACE"].emplace_back(id, std::move(race));
 +            out.race_files_[id] = std::move(*pool);
++            // The Challenge page asks the car's ARCADEINFO_NORMAL row for its race: entry 3, still the donor's there.
++            if (auto& rows = out.rows_["ARCADEINFO_NORMAL"]; arcade_row && !rows.empty() && rows.back().first == *arcade_row && rows.back().second.size() >= 32)
++                put32(rows.back().second, 24, id);
 +        }
 +    }
      if (const std::optional<u32> t = id_of("TUNER_LIST", d.donor)) {
          const ByteSpan r = disc_row("TUNER_LIST", *t);
          const u32 id = new_id(d.label, "TUNER_LIST", 0);
-@@ -1189,7 +1269,7 @@
+@@ -1189,7 +1274,7 @@
          st.error = m;
          return false;
      };
@@ -359,7 +378,7 @@
      const std::string dir = d.file.substr(0, mod_file_name_at(d.file));
      const std::optional<Bytes> file = gt3r::read_host_file(dir + d.records);
      if (!file) return fail("the donor '" + d.donor + "' is not a car of this disc, and its records file " + d.records + " is not read");
-@@ -1421,7 +1501,7 @@
+@@ -1421,7 +1506,7 @@
          const size_t tab = line.find('\t');
          if (tab == std::string_view::npos) continue;
          const std::string mod(line.substr(0, tab)), file(line.substr(tab + 1));
@@ -368,7 +387,7 @@
          if (before && std::any_of(before->statuses().begin(), before->statuses().end(), [&](const ModCarStatus& s) { return s.file == file; })) continue;
          ModCarStatus st;
          st.mod = mod, st.file = file;
-@@ -1661,9 +1741,10 @@
+@@ -1661,9 +1746,10 @@
      const std::string body = d->imported ? d->label : d->body.empty() ? d->donor : d->body; // (an imported car's own: files/piece/...)
      const std::string stand_in = (pack ? "image/piece/" : "piece/") + folder + "/" + body + std::string(ext);
      Picture out;

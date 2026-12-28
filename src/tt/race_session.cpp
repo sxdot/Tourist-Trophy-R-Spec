@@ -326,8 +326,30 @@ Start Session::start(size_t i,int& crossings,bool& behind) const {
     // side has a handicap. The sign selects the leading rider.
     // More riders than painted marks: the rows go on behind the last one.
     const bool behind_marks=(rules.online || n>size_t(kDiscField)) && rules.standing && !start_grid.empty() && grid>=start_grid.size();
-    if(float last;behind_marks && field.ground.distance_along(start_grid.back().pos,last))
-        station=rules.start+span(wrap(last),wrap(rules.start))-float(grid-start_grid.size()+1)*4;
+    const auto beside=[](Path& p,size_t row) {
+        const float shift=row%2?-.95f:.95f;
+        p.point.x+=std::cos(p.heading)*shift;
+        p.point.z-=std::sin(p.heading)*shift;
+    };
+    if(float last;behind_marks && field.ground.distance_along(start_grid.back().pos,last)) {
+        station=rules.start+span(wrap(last),wrap(rules.start));
+        // Four meters a row, and more where the riding line folds the rows
+        // together or the last mark is not the one furthest back.
+        std::vector<Vec3> taken;
+        for(const auto& mark:start_grid)taken.push_back(mark.pos);
+        const float limit=station-field.length*.5f;
+        for(size_t row=start_grid.size();row<=grid;++row) {
+            Path spot;
+            const auto close=[&](const Vec3& p){return std::hypot(p.x-spot.point.x,p.z-spot.point.z)<3.5f;};
+            station-=4;
+            for(;;station-=1) {
+                spot=path(station);
+                beside(spot,row);
+                if(station<limit || std::none_of(taken.begin(),taken.end(),close))break;
+            }
+            taken.push_back(spot.point);
+        }
+    }
     const auto handicap=gt4r::race::handicap_start(rules.handicap,i);
     if(handicap)station=rules.start+handicap->distance;
     // 2E9418 picks the starting driver from the signed grid
@@ -354,9 +376,7 @@ Start Session::start(size_t i,int& crossings,bool& behind) const {
         at.point.z=(F(g.pos.z)+nose*gt3r::ee::cos(angle)).host();
         at.point.y=(F(g.pos.y)+F(.5f)).host();
     } else if(!handicap && (rules.players==2 || (rules.standing && n>1))) {
-        const float shift=grid%2?-.95f:.95f;
-        at.point.x+=std::cos(at.heading)*shift;
-        at.point.z-=std::sin(at.heading)*shift;
+        beside(at,grid);
     }
     result.x=at.point.x;
     result.y=at.point.y;
