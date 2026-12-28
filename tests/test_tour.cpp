@@ -1017,6 +1017,9 @@ void card_edits(const string& image,const string& output,const Events& book,gt4r
     };
     const auto first=copy();
     check(ps2::read(first,book.release).image==input.image,"Unchanged card was rewritten");
+    const auto renamed=first+".bin";
+    check(!ps2::save_path(renamed) && storage::create_file(renamed,input.image) && ps2::save_path(renamed) &&
+          ps2::read(renamed,book.release).image==input.image,"A card with another name");
     if(const auto* sibling=ps2::counterpart(book.release)) {
         const auto away=ps2::read(first,*sibling);
         check(away.product==book.release.key && away.image.empty(),"Card of the other region");

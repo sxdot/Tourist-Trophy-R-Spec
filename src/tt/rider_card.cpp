@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <string_view>
 
 namespace tt::tour::ps2 {
 namespace {
@@ -25,7 +26,15 @@ void require(bool ok,const string& why) {
 
 bool image_name(const string& path) {
     const auto ext=storage::import_extension(path);
-    return ext==".ps2" || ext==".mcd";
+    if(ext==".ps2" || ext==".mcd")return true;
+    // Emulators and phone file pickers can give a card another name.
+    std::error_code ec;
+    if(fs::is_directory(path,ec))return false;
+    const auto file=File::open(path);
+    constexpr std::string_view magic="Sony PS2 Memory Card Format";
+    if(!file || file->size()<0x800000)return false;
+    const auto start=file->read_at(0,magic.size());
+    return start.size()==magic.size() && std::equal(magic.begin(),magic.end(),start.begin());
 }
 
 bool sized(const fs::path& p,size_t bytes) {

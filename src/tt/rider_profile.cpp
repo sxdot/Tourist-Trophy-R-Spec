@@ -23,7 +23,7 @@ void require(bool test,const char* message) {
 // other game's order from this disc's rows (docs/specs/awards.md).
 constexpr u32 us_tests=4572,eu_tests=4618;
 constexpr u32 only_europe[]{4558,4563};
-std::map<size_t,size_t> other_units(const Events& book,const gt4r::db::SpecDb& db) {
+std::map<size_t,size_t> other_units(const Events& book,gt4r::db::SpecDb& db) {
     const bool us=book.release.zone=="US";
     const u32 own=us?us_tests:eu_tests,other=us?eu_tests:us_tests;
     std::vector<u32> rows;
