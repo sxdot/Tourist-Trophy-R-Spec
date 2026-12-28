@@ -561,6 +561,25 @@ marked as stored. The [writer](../../src/tt/rider_card_write.cpp)
 applies the changes to a snapshot of the source. Images and extracted saves use the same
 [profile reader](../../src/tt/rider_profile.cpp) to produce a native rider.
 
+#### Saves of the other region
+
+The US and European files have the same layout and the same bike, part,
+gear, course and rival row numbers. Two things differ:
+
+- Event results are stored by position in RACE. Both games use the same
+  row numbers, but each keeps only its own School tests: US rows 4572 to
+  4611, Europe 4618 to 4657. Europe also has rows 4558 and 4563. School
+  results therefore start at position 321 in a US save and 329 in a
+  European one.
+- Prize marks are stored by position in the prize list. The European list
+  has one more challenge, so its later marks are one position higher. The
+  importer sets the marks from the results instead.
+
+This was measured on a European save with every School test at gold: its
+results, prize marks and garage agree event by event. The opposite
+direction (a US save on the European disc) follows the same rows but has
+no measured save behind it.
+
 The functions below are in the US Online Beta and TT US executables.
 The base read and write routines follow the same order. The number of
 records, TT-specific child writers and the equipment stride change

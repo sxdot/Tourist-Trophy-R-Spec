@@ -261,6 +261,48 @@ void test_card_profile(gt4r::db::SpecDb& db,const Events& book) {
           !p.gear.pants.empty() && p.forms[3]==tt::riding::form(tt::riding::preset(3)),"Loaded rider presets");
     check(p.course_times.at("tt_tsukuba").front().ms==71800 && p.favorite_courses.at(0)=="tt_tsukuba" &&
           p.favorite_bikes.at(0)==model,"Loaded lap rankings and favorites");
+    // The US and European games open each other's saves. Their School
+    // results sit eight rows apart, and prizes follow from the results.
+    // Bikes and gear the disc does not have stay behind.
+    if(const auto* sibling=tt::tour::ps2::counterpart(book.release)) {
+        const bool us=book.release.zone=="US";
+        auto away=card;
+        away.product=sibling->key;
+        auto change=[&](size_t offset,u32 value){write_le(away.profile,offset,value);};
+        const u32 unknown=60000;
+        change(0x84a4+4*book.event(n1).unit,0);
+        for(u32 i=0;i<10;++i) {
+            change(0x84a4+4*((us?329:321)+i),0xfb91);
+            for(u32 at=0;at<2;++at)change(0x1dd5c+0x1f8*i+44*at,at?359999999:27123);
+            change(0x1dd64+0x1f8*i,9);
+        }
+        change(0x268+32*40,unknown);change(0x270+32*40,1);
+        write_le<u64>(away.profile,0x1b5b8,unknown);
+        const auto count=rd32(away.profile,0x23568);
+        change(0x2356c+4*count,unknown);change(0x23568,count+1);
+        const auto q=import_card_rider(away,book,db);
+        check(q.region==book.release.region && q.name==p.name && q.class_medal(1)==3 && q.license()==1 &&
+              q.result(chase).place==1 && q.result(race).place==3,"Results from the other region");
+        for(size_t i=0;i<book.prizes.size();++i) {
+            const auto& prize=book.prizes[i];
+            if(prize.event=="lt1" || prize.event==chase)
+                check(q.displayed.contains(int(i)),"Prize from the other region would come twice");
+            else if(prize.event.starts_with("lt"))check(!q.displayed.contains(int(i)),"Unearned prize marked as seen");
+        }
+        check(q.bike_count()==p.bike_count() && q.riding().setups==p.riding().setups && q.closet==p.closet && q.arcade_unlocks==p.arcade_unlocks &&
+              q.course_times.at("tt_tsukuba").front().ms==71800,"Garage from the other region");
+        auto lost=away;
+        write_le<u32>(lost.profile,0x268+32*3,unknown);
+        const auto spare=import_card_rider(lost,book,db);
+        check(spare.selected==model && spare.selected_paint==0,"Ride another bike when the last one is missing");
+    }
+    for(const auto& stranger:tt::releases) {
+        const auto* sibling=tt::tour::ps2::counterpart(book.release);
+        if(stranger.key==book.release.key || (sibling && stranger.key==sibling->key))continue;
+        auto away=card;
+        away.product=stranger.key;
+        rejects([&]{import_card_rider(away,book,db);});
+    }
     for(auto [offset,bad]:std::map<u32,u32>{{8,0},{0x7f70+0x18,0},{0x1dd88,1},{0x1dc78,1},{0x8440,3},
                                           {0x8470,1000},{0x23568,321},{0x23404,4},{0x23f88,4}}) {
         auto good=rd32(data,offset);
@@ -879,8 +921,13 @@ void extracted_save(const ps2::Rider& input,const Events& book,gt4r::db::SpecDb&
     const auto expected=import_card_rider(input,book,db).encode();
     for(const auto& p:{folder/name,folder,where})check(read(p)==expected,"Folder import differs from card");
     for(const auto& other:tt::releases)if(other.key!=book.release.key) {
-        rejects([&]{ps2::read((folder/name).string(),other);});
-        rejects([&]{ps2::read(where.string(),other);});
+        const auto* sibling=ps2::counterpart(other);
+        for(const auto& p:{folder/name,where}) {
+            if(sibling && sibling->key==book.release.key) {
+                const auto away=ps2::read(p.string(),other);
+                check(away.product==book.release.key && away.image.empty(),"Folder of the other region");
+            } else rejects([&]{ps2::read(p.string(),other);});
+        }
     }
     const auto folder_only=ps2::read(folder.string(),book.release);
     check(folder_only.image.empty(),"Extracted folder unexpectedly has a memory card");
@@ -970,6 +1017,10 @@ void card_edits(const string& image,const string& output,const Events& book,gt4r
     };
     const auto first=copy();
     check(ps2::read(first,book.release).image==input.image,"Unchanged card was rewritten");
+    if(const auto* sibling=ps2::counterpart(book.release)) {
+        const auto away=ps2::read(first,*sibling);
+        check(away.product==book.release.key && away.image.empty(),"Card of the other region");
+    }
     draft.open_school(true);
     const auto practice=copy();
     auto read=import_card_rider(practice,book,db);

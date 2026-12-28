@@ -7,6 +7,10 @@ on:
       platforms:
         description: "Comma-separated: linux, linux-arm64-vr, windows, windows-vr, macos, or all"
         default: linux
+      tests:
+        description: "Also build the rider and online test programs (Linux)"
+        type: boolean
+        default: false
   push:
     tags: ['v*']
 
@@ -93,10 +97,10 @@ jobs:
         shell: bash
         run: |
           args=(-DGT3R_XR=${{ matrix.xr }})
-          target=ttr
+          target=(ttr)
           if [[ "$RUNNER_OS" == macOS ]]; then
             args+=(-DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 -DCMAKE_OSX_ARCHITECTURES=arm64)
-            target=ttr_app
+            target=(ttr_app)
           fi
           if [[ "$RUNNER_OS" == Linux ]]; then
             args+=(-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
@@ -105,7 +109,8 @@ jobs:
           # (a broken Linux build goes on, to name every error at once)
           keep=()
           if [[ "$RUNNER_OS" == Linux ]]; then keep=(-- -k); fi
-          cmake --build build --config Release --parallel 4 --target "$target" "${keep[@]}"
+          if [[ "${{ inputs.tests }}" == true && "$RUNNER_OS" == Linux ]]; then target+=(tt_tour_test tt_online_test); fi
+          cmake --build build --config Release --parallel 4 --target "${target[@]}" "${keep[@]}"
           if [[ "$RUNNER_OS" == Linux ]]; then ccache -s; fi
       - name: Verify build and package
         shell: bash
@@ -127,6 +132,14 @@ jobs:
           path: |
             dist/*
             !dist/*.sha256
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: inputs.tests && runner.os == 'Linux'
+        with:
+          name: tests-${{ matrix.target }}
+          path: |
+            build/tt_tour_test
+            build/tt_online_test
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch'

@@ -35,11 +35,23 @@ bool sized(const fs::path& p,size_t bytes) {
 
 // Use GT4R's paired-file reader for an extracted save. Open images
 // once and read their in-memory directories via the shared PS2 library.
+bool holds(const fs::path& path,const Release& release) {
+    const auto name=folder(release);
+    std::error_code ec;
+    return path.filename()==name || fs::is_regular_file(path/name,ec) || fs::is_directory(path/name,ec);
+}
+
+// The active disc's own save comes first, then its counterpart's.
+const Release& extracted_release(const fs::path& path,const Release& release) {
+    if(holds(path,release))return release;
+    if(const auto* other=counterpart(release);other && holds(path,*other))return *other;
+    for(const auto& other:releases)
+        if(holds(path,other))throw FormatError("Open the "+other.zone+" disc to import this save.");
+    return release;
+}
+
 save::EditFiles extracted(const fs::path& path,const Release& release) {
     const auto name=folder(release);
-    for(const auto& other:releases)
-        if(other.key!=release.key && path.filename()==folder(other))
-            throw FormatError("Open the "+other.zone+" disc to import this save.");
     auto dir=path;
     if(fs::is_regular_file(path) && path.filename()==name)dir=path.parent_path();
     else if(fs::is_directory(dir/name))dir/=name;
@@ -95,6 +107,12 @@ Layout layout(const Release& release) {
     throw FormatError("Unsupported TT memory card region.");
 }
 
+const Release* counterpart(const Release& release) {
+    const string zone=release.zone=="US"?"EU":release.zone=="EU"?"US":"";
+    for(const auto& other:releases)if(other.zone==zone)return &other;
+    return nullptr;
+}
+
 bool save_path(const string& path) {
     if(image_name(path))return true;
     const fs::path p(path);
@@ -145,11 +163,16 @@ static Rider decode(save::EditFiles pair,const Release& release) {
     return rider;
 }
 
-Rider parse_image(ByteSpan image,const Release& release) {
-    const auto name=folder(release);
+Rider parse_image(ByteSpan image,const Release& disc) {
     save::EditFiles pair;
     bool found=false;
     auto dirs=gt3r::ps2::read_card(image);
+    const auto present=[&](const Release& r) {
+        return std::any_of(dirs.begin(),dirs.end(),[&](const auto& dir){return dir.name==folder(r);});
+    };
+    const auto* other_game=counterpart(disc);
+    const auto& release=!present(disc) && other_game && present(*other_game)?*other_game:disc;
+    const auto name=folder(release);
     for(auto& dir:dirs) {
         if(dir.name!=name)continue;
         require(!found,"Duplicate "+name+" folder on the card.");
@@ -164,8 +187,7 @@ Rider parse_image(ByteSpan image,const Release& release) {
     if(!found) {
         string alternatives;
         for(const auto& other:releases) {
-            const auto candidate=folder(other);
-            if(std::any_of(dirs.begin(),dirs.end(),[&](const auto& dir){return dir.name==candidate;})) {
+            if(present(other)) {
                 if(!alternatives.empty())alternatives+=" or ";
                 alternatives+=other.zone;
             }
@@ -177,13 +199,16 @@ Rider parse_image(ByteSpan image,const Release& release) {
 }
 
 Rider read(const string& path,const Release& release) {
-    if(!image_name(path))return decode(extracted(path,release),release);
+    if(!image_name(path)) {
+        const auto& source=extracted_release(path,release);
+        return decode(extracted(path,source),source);
+    }
     auto file=gt3r::File::open(path);
     require(file && file->size()>=0x800000 && file->size()<=0x4200000,
             "Expected an 8 to 64 MiB PS2 memory card image.");
     auto bytes=file->read_at(0,file->size());
     auto rider=parse_image(bytes,release);
-    rider.image=std::move(bytes);
+    if(rider.product==release.key)rider.image=std::move(bytes);
     return rider;
 }
 

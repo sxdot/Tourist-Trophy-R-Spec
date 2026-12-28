@@ -1220,7 +1220,15 @@
      need(d, fr, u64(fcount) * 8);
 --- a/game_records.cpp
 +++ b/game_records.cpp
-@@ -83,6 +83,11 @@
+@@ -5,6 +5,7 @@
+
+ #include "gt4r/menu/game_internal.h"
+ #include "gt4r/menu/spec_ii.h"
++#include "tt/mod_course.h"
+
+ #include <algorithm>
+ #include <cstdio>
+@@ -83,6 +84,11 @@
  // 0s by 16, then the coffee breaks (0c) and the missions (0m).
  int license_unit(std::string label) {
      if (label.size() >= 8) label = label.substr(2);
@@ -1232,7 +1240,7 @@
      if (label.size() < 4 || label[0] != 'l') return -1;
      static const char* const cats[7] = {"0b", "0a", "ib", "ia", "0s", "0c", "0m"};
      int cat = -1;
-@@ -96,6 +101,7 @@
+@@ -96,6 +102,7 @@
 
  // Every test 1 .. `last` of a license's category ("l0b", ...) by a rule on its unit's type and result (0x430B58 on).
  template <class Rule> bool all_tests(Database& d, const GameState& s, const std::string& cat, int last, Rule rule) {
@@ -1240,7 +1248,7 @@
      for (int i = 1; i <= last; ++i) {
          char label[16];
          std::snprintf(label, sizeof label, "%s%04d", cat.c_str(), i);
-@@ -121,6 +127,7 @@
+@@ -121,6 +128,7 @@
  }
 
  bool license_passed(Database& d, const GameState& s, const std::string& cat) {
@@ -1248,7 +1256,7 @@
      return all_tests(d, s, cat, 16, [](u32 t, u32 r) { return t == 1 ? r < 13 : (t == 2 || t == 3) && r == 0; });
  }
 
-@@ -309,7 +316,7 @@
+@@ -309,7 +317,7 @@
      }
 
      // ---- The race record: a word a race (save.md "Records").
@@ -1257,7 +1265,7 @@
          auto u = std::make_shared<Object>("MRaceRecordUnit");
          auto bits = [w](int at) {
              return std::make_pair([w, at] { return text(kResults[(*w >> at) & 15]); },
-@@ -386,6 +393,9 @@
+@@ -386,6 +394,9 @@
          return number(1);
      });
      g.set("race_record", object_value(race_record));
@@ -1267,7 +1275,7 @@
 
      // ---- The license tests' rankings (0x1F8 a test: 10 entries of 0x2C, best first).
      auto license_unit_value = [s, day_first](int unit) {
-@@ -514,8 +524,14 @@
+@@ -514,8 +525,14 @@
      };
      auto course_unit = [s, db](const std::string& label, bool make) { return course_record_unit(db(), *s, label, make); };
      auto course_record = std::make_shared<Object>("MCourseRecord");

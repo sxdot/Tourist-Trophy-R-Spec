@@ -34,6 +34,10 @@ struct Rider {
 };
 
 bool save_path(const std::string& path);
+// The US and European games store the same rider under a different
+// folder. Each disc also opens the other one's save, as a new rider only:
+// `product` names the game that wrote it, and there is no image to update.
+const Release* counterpart(const Release&);
 Rider read(const std::string& path,const Release&);
 Rider parse_image(gt3r::ByteSpan image,const Release&);
 // TT stores the suspended series separately from the garage. Decode

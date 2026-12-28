@@ -25,9 +25,12 @@ unsaved changes.
 
 ## Edit a PS2 memory card
 
-Open the disc that created your save. If one card holds several releases,
-the editor selects the active disc's folder. All five European languages
-use the same save. Switching discs keeps the other careers separate.
+Cards and save folders from NetherSX2 and PCSX2 open here. If one card
+holds several releases, the editor selects the active disc's folder. The
+US and European discs also import each other's saves as a native rider
+(the few bikes and items a disc lacks stay behind). To save a PS2 copy,
+open the disc that created the save. A Japanese save needs the Japanese
+disc. All five European languages use the same save. Switching discs keeps the other careers separate.
 To bring a save straight into R-Spec without editing it, choose
 **Riders → Import rider or PS2 card**. This creates a new native slot.
 To create an edited PS2 image, use the **Save editor** instead.

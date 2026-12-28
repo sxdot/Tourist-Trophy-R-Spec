@@ -4288,7 +4288,7 @@
                  gt3r::menu_row(ui, r, action, ">", selected, false, true, held);
                  return;
              }
-@@ -322,89 +417,81 @@
+@@ -322,89 +417,84 @@
      // A path from the system's window or a file dropped on ours.
      FileWindow files_;
      std::string dropped_;
@@ -4346,6 +4346,7 @@
 +    const tt::tour::Events& events() const {return catalog_->events;}
 +    void open_card(const std::string& file,RiderEdit::Source source=RiderEdit::Source::Slot) {
 +        const bool ps2=source==RiderEdit::Source::Import && tt::tour::ps2::save_path(file);
++        std::string source_note;
          try {
 -            menu::RuntimeConfig config;
 -            gt3r::Vfs* vfs = app_.vfs();
@@ -4376,6 +4377,8 @@
 +            if (ps2) {
 +                auto source_card=tt::tour::ps2::read(file,events().release);
 +                document_.emplace(library_,tt::tour::import_card_rider(source_card,events(),*app_.db()));
++                if (source_card.product!=events().release.key)
++                    source_note="Save from the other region opened. Save creates a rider for this disc.";
 +                if (!source_card.image.empty())card_image_=std::move(source_card);
 +            } else document_.emplace(library_,file,source);
 +        } catch (const std::exception& error) {
@@ -4390,7 +4393,7 @@
 +            if (tt::game::trace_ui()) LOG_INFO("TT editor imported PS2 days=%u lessons=%zu bikes=%zu",state().days,
 +                                     state().rankings.size(),state().bike_count());
 +            done(card_image_?"Save creates a native rider. Use Career for a new PS2 card copy.":
-+                             "PS2 folder opened. Save creates a native rider.");
++                             source_note.empty() ? "PS2 folder opened. Save creates a native rider." : source_note);
 +        } else if (source!=RiderEdit::Source::Slot)done("Save creates a new rider and keeps the original.");
      }
      void close() {
@@ -4438,7 +4441,7 @@
      void back() {
          message_.clear();
          if (stack_.size() > 1) {
-@@ -412,13 +499,14 @@
+@@ -412,13 +502,14 @@
              dirty_ = true;
              return;
          }
@@ -4457,7 +4460,7 @@
                                                                  {"Keep editing", [] {}}});
              return;
          }
-@@ -432,8 +520,7 @@
+@@ -432,8 +523,7 @@
      int tab_ = 0;
  
      std::vector<std::string> tabs() const {
@@ -4467,7 +4470,7 @@
      }
      Page& page() { return stack_.back(); }
      void push(std::string title, std::function<void()> build) {
-@@ -449,12 +536,9 @@
+@@ -449,12 +539,9 @@
          message_.clear();
          const std::string name = tabs()[size_t(tab_)];
          std::function<void()> build;
@@ -4483,7 +4486,7 @@
          stack_.push_back({name, std::move(build)});
          dirty_ = true;
      }
-@@ -465,7 +549,7 @@
+@@ -465,7 +552,7 @@
      }
      void touch() { dirty_ = true; }
      // A change made by a row.
@@ -4492,7 +4495,7 @@
  
      void rebuild() {
          if (!dirty_) return;
-@@ -551,9 +635,8 @@
+@@ -551,9 +638,8 @@
          const auto& header = ui.safe();
          save_button_ = {header.right() - 104, header.y, 104, ui.header_height()};
          UiRect back;
@@ -4504,7 +4507,7 @@
          const std::string heading = stack_.size() > 1 ? p.title : "Save editor";
          const Row* current = fields_.selected >= 0 && fields_.selected < int(rows_.size()) ? &rows_[size_t(fields_.selected)] : nullptr;
          const std::string& car = current && !current->car.empty() ? current->car : p.car;
-@@ -566,7 +649,7 @@
+@@ -566,7 +652,7 @@
          for (const auto& name : tabs_text) names.push_back(name.c_str());
          auto body = sections_.draw(ui, gt3r::menu_body(ui), names, tab_);
          if (icon) {
@@ -4513,7 +4516,7 @@
          }
          if (!message_.empty()) body = gt3r::menu_message(ui, body, message_, bad_);
          else if (!sections_.focused && current && !current->hint.empty()) body = gt3r::menu_message(ui, body, current->hint, false, 2);
-@@ -580,556 +663,7 @@
+@@ -580,556 +666,7 @@
          fields_.overlay(ui);
      }
  

@@ -2,6 +2,9 @@
 #include "tt/tuning.h"
 
 #include <algorithm>
+#include <map>
+#include <set>
+#include <vector>
 
 namespace tt::tour {
 namespace {
@@ -14,11 +17,54 @@ void require(bool test,const char* message) {
     if(!test)throw FormatError(message);
 }
 
+// Event results are stored by position in the game's own RACE table. The
+// tables of the US and European games share their row numbers, except for
+// each game's 40 School tests and two rows only Europe has. Rebuild the
+// other game's order from this disc's rows (docs/specs/awards.md).
+constexpr u32 us_tests=4572,eu_tests=4618;
+constexpr u32 only_europe[]{4558,4563};
+std::map<size_t,size_t> other_units(const Events& book,const gt4r::db::SpecDb& db) {
+    const bool us=book.release.zone=="US";
+    const u32 own=us?us_tests:eu_tests,other=us?eu_tests:us_tests;
+    std::vector<u32> rows;
+    std::set<u32> order;
+    for(const auto id:db.table("RACE")->ids()) {
+        rows.push_back(u32(id));
+        if(id<own || id>=own+40)order.insert(u32(id));
+    }
+    for(u32 id:only_europe) {
+        if(us)order.insert(id);
+        else order.erase(id);
+    }
+    for(u32 i=0;i<40;++i)order.insert(other+i);
+    std::map<u32,size_t> position;
+    for(u32 id:order)position.emplace(id,position.size());
+    std::map<size_t,size_t> units;
+    for(size_t i=0;i<book.licenses.size();++i) {
+        const auto unit=book.event(book.licenses[i]).unit;
+        require(i<40 && rows.at(unit)==own+i,"Unexpected School order on this disc");
+        units[unit]=position.at(other+u32(i));
+    }
+    for(size_t unit=0;unit<rows.size();++unit)
+        if(const auto at=position.find(rows[unit]);at!=position.end())units.emplace(unit,at->second);
+    return units;
+}
+
 struct Profile {
     ByteSpan data;
     const Events& book;
     gt4r::db::SpecDb& db;
     Progress p;
+    // A save of the other game. It can hold a few bikes and items this
+    // disc does not have, which stay behind.
+    bool foreign=false;
+    std::map<size_t,size_t> units;
+    bool known(u32 id) const {
+        const auto* table=db.labels("GENERIC_CAR");
+        const auto* label=table?table->label(id):nullptr;
+        return label && book.bikes.contains(*label);
+    }
+    bool skips(u32 id) const {return foreign && !known(id);}
     u32 word(size_t offset) const {return rd32(data,offset);}
     u64 wide(size_t offset) const {return rd64(data,offset);}
     string bike(u32 id) const {
@@ -49,8 +95,14 @@ struct Profile {
     }
     void result(const string& key) {
         const auto& e=book.event(key);
-        require(e.unit<768,"Unexpected TT race result index");
-        const u32 bits=word(0x84a4+4*e.unit);
+        auto unit=e.unit;
+        if(foreign) {
+            const auto at=units.find(unit);
+            if(at==units.end())return;
+            unit=at->second;
+        }
+        require(unit<768,"Unexpected TT race result index");
+        const u32 bits=word(0x84a4+4*unit);
         const unsigned type=bits&15,best=bits>>4&15;
         if(!type)return;
         require(type==(e.test()?1u:e.challenge()?3u:2u),"Wrong TT event type in TT save");
@@ -86,8 +138,17 @@ struct Profile {
             for(const auto& key:series.rounds)result(key);
             if(!series.championship.empty())result(series.championship);
         }
-        for(size_t i=0;i<book.prizes.size();++i)
-            if(word(0x1dbdc+4*(i/32)) & (1u<<(i%32)))p.displayed.insert(int(i));
+        // The two games number their prizes differently. Each one is
+        // handed out right after the ride that earns it, so the results
+        // tell which prizes the rider has seen.
+        for(size_t i=0;i<book.prizes.size();++i) {
+            const auto& prize=book.prizes[i];
+            const bool school=prize.event.size()==3 && prize.event.starts_with("lt");
+            const bool shown=foreign
+                ?prize.earned(p.result(prize.event).place,school?p.class_medal(prize.event.back()-'0'):0)
+                :(word(0x1dbdc+4*(i/32)) & (1u<<(i%32)))!=0;
+            if(shown)p.displayed.insert(int(i));
+        }
         // TT stores presentation flags. These rows are known to have
         // qualified already. Never infer delivery from the medal alone.
         p.received=p.displayed;
@@ -115,10 +176,13 @@ struct Profile {
                 const auto id=word(outfit+0x38+4*j);
                 if(!id || id==0xffffffff)continue;
                 const auto it=book.equipment_ids.find(id);
+                if(foreign && it==book.equipment_ids.end())continue;
                 require(it!=book.equipment_ids.end() && book.gear.at(it->second).kind==int(j+1),
                         "Unrecognized TT outfit in TT save");
                 parts[j]=id;
             }
+            // Without its suit an outfit keeps the new rider's clothes.
+            if(foreign && !parts[1] && !parts[2])continue;
             require((!parts[1])!=(!parts[2]),"Missing TT suit or jacket");
             auto& g=p.outfits[i];
             g=Gear::from_items(book,parts);
@@ -131,6 +195,7 @@ struct Profile {
             require(n<=320,"Invalid TT equipment list");
             for(size_t i=0;i<n;++i) {
                 const auto item=book.equipment_ids.find(word(offset+20+4*i));
+                if(foreign && item==book.equipment_ids.end())continue;
                 require(item!=book.equipment_ids.end() && out.insert(item->second).second,
                         "Invalid TT closet item");
             }
@@ -147,7 +212,7 @@ struct Profile {
         for(unsigned i=0;i<1000;++i) {
             const auto entry=0x268+32*i;
             const u32 flags=word(entry+8);
-            if(!(flags&1))continue;
+            if(!(flags&1) || skips(word(entry)))continue;
             const auto label=bike(word(entry));
             const int paint=int((flags>>2)&127);
             require(paint<book.bikes.at(label).paints && !p.owns(label,paint),"Unexpected TT garage color");
@@ -189,10 +254,14 @@ struct Profile {
                 }
             }
         }
+        if(foreign && p.selected.empty() && !p.garage.empty()) {
+            p.selected=p.garage.begin()->first;
+            p.selected_paint=p.garage.begin()->second.begin()->first;
+        }
         require(!p.selected.empty(),"No selected TT Mode motorcycle");
         for(size_t i=0;i<1024;++i) {
             const auto at=0x1b5b0+i*8;
-            if(wide(at)==~u64(0))continue;
+            if(wide(at)==~u64(0) || skips(word(at)))continue;
             auto label=bike(word(at));
             if(!book.arcade_start.contains(label))p.arcade_unlocks.insert(label);
         }
@@ -213,8 +282,9 @@ struct Profile {
                 const auto ms=word(at);
                 if(ms==no_time)break;
                 require(ms && ms<no_time && (top.empty() || ms>=top.back().ms),"Invalid TT lap time");
-                top.push_back({ms,word(at+4),bike(word(at+8))});
+                if(!skips(word(at+8)))top.push_back({ms,word(at+4),bike(word(at+8))});
             }
+            if(top.empty())p.course_times.erase(course(wide(unit)));
         }
         for(size_t offset:{0x1d9b8,0x1dac8}) {
             const auto n=word(offset+12);
@@ -222,7 +292,7 @@ struct Profile {
             for(unsigned j=0;j<n;++j) {
                 const auto at=offset+16+8*j;
                 if(word(at+4)==0x22)p.favorite_courses.push_back(course(wide(at)));
-                else p.favorite_bikes.push_back(bike(word(at)));
+                else if(!skips(word(at)))p.favorite_bikes.push_back(bike(word(at)));
             }
         }
     }
@@ -233,7 +303,14 @@ struct Profile {
         results();
         outfits();
         garage(card);
-        ps2::restore_championship(data.subspan(0x1dc50,0x90),p,book,db);
+        // A series whose rivals or bike this disc lacks cannot continue.
+        const auto before=p;
+        try {
+            ps2::restore_championship(data.subspan(0x1dc50,0x90),p,book,db);
+        } catch(const FormatError&) {
+            if(!foreign)throw;
+            p=before;
+        }
         records();
         const auto bytes=p.encode();
         auto result=Progress::decode(book,bytes);
@@ -299,10 +376,12 @@ Progress import_card_rider(const string& path,const Events& book,gt4r::db::SpecD
 }
 
 Progress import_card_rider(const ps2::Rider& card,const Events& book,gt4r::db::SpecDb& db) {
-    require(card.product==book.release.key && release_for_database(db).key==book.release.key,
+    const auto* other=ps2::counterpart(book.release);
+    const bool foreign=other && card.product==other->key;
+    require((foreign || card.product==book.release.key) && release_for_database(db).key==book.release.key,
             "Open the matching Tourist Trophy disc for this memory card.");
     require(card.profile.size()==ps2::profile_size,"Incomplete TT rider profile");
-    Profile view{card.profile,book,db,{}};
+    Profile view{card.profile,book,db,{},foreign,foreign?other_units(book,db):std::map<size_t,size_t>{}};
     return view.read(card);
 }
 } // namespace tt::tour
