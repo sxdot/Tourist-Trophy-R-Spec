@@ -1,6 +1,7 @@
 #include "game/activity.h"
 #include "game/screens.h"
 #include "tt/ride_options.h"
+#include "tt/race_session.h"
 #include "game/ride_controls.h"
 #include "game/showroom.h"
 #include "gt4r/app/car_picker.h"
