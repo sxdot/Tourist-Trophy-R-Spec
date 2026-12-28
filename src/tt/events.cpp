@@ -1,5 +1,6 @@
 #include "tt/events.h"
 
+#include "gt4r/formats/db/mod_cars.h"
 #include "gt4r/menu/text_table.h"
 #include "gt4r/script/adc.h"
 #include <algorithm>

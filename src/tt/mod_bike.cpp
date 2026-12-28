@@ -214,7 +214,8 @@ gt3r::Vfs::CourseRecipes recipes(const gt3r::Volume* disc, std::string language)
         if (models->names.empty()) {
             db::SpecDb stock([disc](const std::string& path) -> std::optional<Bytes> {
                 const auto* entry = disc->find(path);
-                return entry ? disc->read(*entry) : std::nullopt;
+                if (!entry) return std::nullopt;
+                return disc->read(*entry);
             }, [disc](const std::string& dir) { return disc->list_dir(dir); }, language);
             for (const auto& bike : stock.cars()) models->names.emplace(bike.label, bike.model);
         }
