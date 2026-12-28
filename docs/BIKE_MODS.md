@@ -44,7 +44,8 @@ sound_id = 1207                  ; another bike's engine sound
 
 [drivetrain]
 gears = 3.071 2.352 1.888 1.560 1.370 1.214   ; 2 to 6
-final_drive = 4.95               ; primary reduction x sprockets
+final_drive = 2.8                ; the sprockets, 42 / 15
+primary = 1.69                   ; the engine's reduction to the gearbox
 
 [tires]
 front = 120/70R17

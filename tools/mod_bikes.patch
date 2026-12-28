@@ -72,7 +72,15 @@
                  else if (key == "layout") d.layout_text = v;
                  else if (key == "aspiration") d.aspiration_text = v;
                  else if (key == "displacement") d.displacement_text = v;
-@@ -471,13 +489,17 @@
+@@ -338,6 +356,7 @@
+                     }
+                     if (d.gears.size() > 11) return fail("[drivetrain] gears: at most 11");
+                 } else if (key == "final_drive") set_f(d.final_drive);
++                else if (key == "primary") set_f(d.primary);
+                 else if (key == "reverse") set_f(d.reverse);
+                 else known = false;
+             } else if (sn == "tires") {
+@@ -471,13 +490,17 @@
                   (wheel == &d.wheel ? "the body car's wheels are kept" : "that axle wears [model] wheel, else the body car's"));
              wheel->clear();
          }
@@ -95,7 +103,7 @@
      return d;
  }
  
-@@ -508,7 +530,7 @@
+@@ -508,7 +531,7 @@
  static std::optional<gt3r::data::MakerIds> usual_of_brand(const Table* cars, int tuner) {
      std::vector<gt3r::data::MakerIds> of;
      for (size_t i = 0; cars && i < cars->size(); ++i)
@@ -104,7 +112,7 @@
      return gt3r::data::usual_ids(of);
  }
  
-@@ -584,14 +606,14 @@
+@@ -584,14 +607,14 @@
      const Labels* car_labels = db.labels("GENERIC_CAR");
      const Table* cars = db.table("GENERIC_CAR");
      if (!car_labels || !cars) return fail("the disc's car table is not read");
@@ -123,7 +131,7 @@
      // Gran Turismo 4's program has no drive without an engine: its motors (the Priuses' hybrid box, the Insight's assist motor,
      // the DN-X's motors) each work beside one, and a drive of our own would bring behavior the game does not have.
      if (d.electric)
-@@ -625,7 +647,7 @@
+@@ -625,7 +648,7 @@
      }
      if (!d.engine_fits_donor.empty()) {
          const std::optional<u32> ef_id = id_of("GENERIC_CAR", d.engine_fits_donor);
@@ -132,7 +140,7 @@
          auto is_aspiration_table = [](u32 t) {
              return t == u32(PartTable::NaTune) || t == u32(PartTable::TurbineKit) || t == u32(PartTable::Supercharger) || t == u32(PartTable::Intercooler);
          };
-@@ -787,8 +809,9 @@
+@@ -787,8 +810,9 @@
      }
  
      // ---- the body (CHASSIS) ----
@@ -144,7 +152,7 @@
      const u32 weight = d.weight_kg.value_or(u16(d_weight)), len = d.length_mm.value_or(u16(d_len));
      const u32 height = d.height_mm.value_or(u16(d_height)), wb = d.wheelbase_mm.value_or(u16(d_wb));
      const u32 front = d.front_weight_pct.value_or(u8(d_front));
-@@ -810,28 +833,39 @@
+@@ -810,28 +834,39 @@
      const float width = d.width_mm ? float(*d.width_mm) : d_width;
      each(PartTable::Chassis, [&](Clone& c) {
          Bytes& b = c.bytes;
@@ -195,7 +203,15 @@
          }
      });
      // RACINGMODIFY: the treads (+0x02 / +0x04 mm; the track is the tread less twice the wheel offset at +0x13 / +0x14) and the
-@@ -1006,48 +1040,47 @@
+@@ -956,6 +991,7 @@
+         put8(*ge, 0x24, u32(d.gears.size()));
+         put8(*ge, 0x23, 0), put8(*ge, 0x25, 0); // a box of steps, its ratios as written
+     }
++    if (d.primary) put16(*ge, 0x1E, clamp16(*d.primary * 1000.0f)), put8(*ge, 0x29, 1);
+     if (d.reverse) put16(*ge, 0x16, clamp16(*d.reverse * 1000.0f));
+     if (d.final_drive) {
+         const u32 f = clamp16(*d.final_drive * 1000.0f);
+@@ -1006,48 +1042,47 @@
          return donor_set;
      };
  
@@ -259,7 +275,7 @@
          } else if (!makers.empty()) {
              st.warnings.push_back(gt3r::data::not_a_maker_warning(d.maker));
          }
-@@ -1069,7 +1102,7 @@
+@@ -1069,7 +1104,7 @@
      // VARIATION<language>, u32 42}).
      const u32 group = new_id(d.label, "VARIATION", 0);
      std::map<std::string, std::vector<u32>> paint_names; // [paints]' names in each VARIATION<language>'s pool
@@ -268,7 +284,7 @@
      for (const std::string& t : db.table_names()) {
          if (t.rfind("CAR_NAME_", 0) == 0) {
              const std::string lang = t.substr(9);
-@@ -1189,7 +1222,7 @@
+@@ -1189,7 +1224,7 @@
          st.error = m;
          return false;
      };
@@ -277,7 +293,7 @@
      const std::string dir = d.file.substr(0, mod_file_name_at(d.file));
      const std::optional<Bytes> file = gt3r::read_host_file(dir + d.records);
      if (!file) return fail("the donor '" + d.donor + "' is not a car of this disc, and its records file " + d.records + " is not read");
-@@ -1421,7 +1454,7 @@
+@@ -1421,7 +1456,7 @@
          const size_t tab = line.find('\t');
          if (tab == std::string_view::npos) continue;
          const std::string mod(line.substr(0, tab)), file(line.substr(tab + 1));
@@ -286,7 +302,7 @@
          if (before && std::any_of(before->statuses().begin(), before->statuses().end(), [&](const ModCarStatus& s) { return s.file == file; })) continue;
          ModCarStatus st;
          st.mod = mod, st.file = file;
-@@ -1661,9 +1694,10 @@
+@@ -1661,9 +1696,10 @@
      const std::string body = d->imported ? d->label : d->body.empty() ? d->donor : d->body; // (an imported car's own: files/piece/...)
      const std::string stand_in = (pack ? "image/piece/" : "piece/") + folder + "/" + body + std::string(ext);
      Picture out;
@@ -301,16 +317,17 @@
          // point pack lookups at the mod's own label so pack_image can resolve VFS piece/car_logo2/<label>.img
 --- a/mod_cars.h
 +++ b/mod_cars.h
-@@ -44,6 +44,8 @@
+@@ -44,6 +44,9 @@
      std::string mod, file;                       // the mod's id, the file's path (the loader's)
      std::optional<u16> year;
      std::optional<u32> price;
 +    std::map<std::string, std::vector<float>> rig; // [rig]: a mod bike's joints and seats (tt/mod_rig.h)
++    std::optional<float> primary; // [drivetrain] primary: GEAR +0x1E, the engine to gearbox reduction
 +    std::optional<u16> cc;      // [powertrain] cc: GENERIC_CAR +0x0E of Tourist Trophy, the events' displacement classes
      std::optional<u8> category; // GENERIC_CAR +0x11: 0 normal, 1 racing, 2 tuning, 3 concept
      bool for_sale = true;       // [dealer] for_sale
      bool list_new = true;       // [dealer] list: on the dealer's New cars page (`new`, `both`)
-@@ -109,7 +111,7 @@
+@@ -109,7 +112,7 @@
      std::vector<gt3r::GlbMaterialSettings> materials;
      std::vector<std::pair<std::string, std::array<u8, 3>>> paints; // [paints] name = #RRGGBB, in order (a body of its own)
      // The mod's folder (the one cars/ is in), with its slash: the files the car names are under it.
