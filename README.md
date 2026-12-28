@@ -61,10 +61,11 @@ The Mac package may arrive separately.
   finish and take that combination straight into a race.
 - **[Controls](docs/GAME.md#controls)** — Choose a riding mode and set up steering, braking,
   rider weight shifts and camera views.
-- **[Online battle](docs/ONLINE.md)** — Race with two to six riders over LAN, by direct address
+- **[Online battle](docs/ONLINE.md)** — Race with up to 16 riders, and CPU riders up to a grid of 32, over LAN, by direct address
   with a session code or from the [public list](docs/ONLINE.md#the-public-list). Add CPU riders, tune bikes and [download a mod course](docs/ONLINE.md#racing-on-a-mod-course)
   from the host. [Discord invitations](docs/ONLINE.md#discord-rich-presence) are optional.
 - **[Bike mods](docs/BIKE_MODS.md)** — Add new motorcycles with a text file and a glTF model.
+- **[Course mods](docs/COURSE_MODS.md)** — Add new courses to Arcade, TT Mode and online races.
 - **[Saves](docs/GAME.md#progress-and-recordings)** — Keep multiple riders, edit a practice copy or
   [suspend an offline race](docs/GAME.md#suspending-a-race) and resume it later.
 - **[Replays](docs/GAME.md#native-replays-and-ghosts)** — Watch a ride in Replay Theater, race a ghost,

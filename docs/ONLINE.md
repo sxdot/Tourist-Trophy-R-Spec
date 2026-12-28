@@ -1,6 +1,6 @@
 # Online battle
 
-Bring two to six copies of Tourist Trophy R-Spec, one rider per copy. Use the same
+Bring two to sixteen copies of Tourist Trophy R-Spec, one rider per copy. Use the same
 build and **the same Tourist Trophy disc release** on each machine. TT uses
 the GT4 engine's lobby layout and networking, with its own sessions.
 The public 0.1.0 build uses protocol 8. Earlier 0.1.0 playtests cannot
@@ -117,7 +117,7 @@ are resolved on each player's machine.
   ceiling in PS, or restrict garage entries, tuning and tire compounds.
   With tuning off, allowed tire compounds can still be changed. The lobby
   identifies any bike that blocks the start.
-- **Opponents** — Set up to four CPU bikes and choose where the players
+- **Opponents** — Add CPU bikes, up to 32 on the grid with the players, and choose where the players
   start together. The host can select each CPU bike, paint and skill.
   Beginner, Professional and Extreme use TT's automatic-rider grip setting.
   When a new player needs a full grid's last place, a CPU bike yields it.
@@ -223,7 +223,7 @@ Run the following commands from the project root with your own US 1.00 ISO.
 The [network test](../tests/test_online.cpp) runs independent sessions on
 loopback and exercises the bundled relay with direct connections disabled.
 It checks release matching by address and code, grid placement, bike
-setup limits, readiness, course changes, six players, a seventh join, delayed and lost
+setup limits, readiness, course changes, 16 players with 16 CPU bikes, a seventeenth join, delayed and lost
 packets, disconnections, retirement, a full lap and rematches.
 
 ```sh
@@ -238,7 +238,7 @@ TTR_GAME_UI=1 python3 tests/test_discord.py -v
 The [Discord checks](../tests/test_discord.py) use a private local IPC
 socket on macOS and Linux. They exercise the app ID, privacy settings,
 activity, invitations and shutdown without a Discord account. With the
-local relay they also start six copies to check that a full lobby stops
+local relay they also start sixteen copies to check that a full lobby stops
 offering invitations and two copies to check that a race does the same.
 
 The [UI tests](../tests/test_online.py) require a display. They start

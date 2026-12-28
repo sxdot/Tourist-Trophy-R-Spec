@@ -208,21 +208,21 @@ class DiscordTest(unittest.TestCase):
         self.assertEqual(current["details"], "Online battle")
         self.assertIn("Code " + code, current["state"])
         self.assertNotIn("secrets", current)
-        self.assertEqual(current["party"]["size"], [2, 6])
+        self.assertEqual(current["party"]["size"], [2, 16])
 
     @unittest.skipUnless(RELAY, "set TTR_RELAY for relay invitations")
     def test_full_lobby_withdraws_invitation(self):
         code, _, host = self.relay_host(show_code=True)
-        for i in range(1, 6):
+        for i in range(1, 16):
             self.client(f"Guest{i}", ["--join", code], config="", frames=3300, fast=False, allow=False)
-        for i in range(1, 6):
+        for i in range(1, 16):
             self.wait_for(f"Guest{i}", "joined as player")
         # The IPC client coalesces updates, so some seats may fill together.
-        for _ in range(5):
+        for _ in range(16):
             current = self.activity(host)
-            if current["party"]["size"][0] == 6:
+            if current["party"]["size"][0] == 16:
                 break
-        self.assertEqual(current["party"]["size"], [6, 6])
+        self.assertEqual(current["party"]["size"], [16, 16])
         self.assertNotIn("secrets", current)
         self.assertNotIn(code, current["state"])
 
@@ -238,7 +238,7 @@ class DiscordTest(unittest.TestCase):
             if current["details"].startswith("Online battle · "):
                 break
         self.assertIn("Online battle · ", current["details"])
-        self.assertEqual(current["party"]["size"], [2, 6])
+        self.assertEqual(current["party"]["size"], [2, 16])
         self.assertNotIn("secrets", current)
         self.assertNotIn(code, current["state"])
 
