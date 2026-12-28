@@ -105,7 +105,7 @@ the pivot, so give all of them for a bike of another shape.
 
 ### [lamps]
 
-`head`, `tail` and `brake` place the lamps' glow, as in a car mod: `head = 0.1 0.9 0.7; -0.1 0.9 0.7`. What a
+`head`, `tail` and `brake` place the lamps' glow, as in a car mod: `head = 0.1 0.9 0.7, -0.1 0.9 0.7`. What a
 lamp leaves out is taken from the donor's nearest lamp.
 
 ## Limits

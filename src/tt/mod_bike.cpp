@@ -10,7 +10,9 @@
 
 #include <algorithm>
 #include <cstring>
+#include <map>
 #include <mutex>
+#include <set>
 
 namespace tt::mods {
 using namespace gt4r;
@@ -223,10 +225,18 @@ gt3r::Vfs::CourseRecipes recipes(const gt3r::Volume* disc, std::string language)
         if (it == models->names.end()) throw FormatError("the donor '" + label + "' is not a bike of this disc");
         return it->second;
     };
-    out.build = [course = out.build, model_of](const gt3r::IniDocument& ini, const std::string& label, const std::string& path,
+    struct Checked {
+        std::mutex mutex;
+        std::set<std::string> labels;
+    };
+    auto checked = std::make_shared<Checked>();
+    out.build = [course = out.build, model_of, checked](const gt3r::IniDocument& ini, const std::string& label, const std::string& path,
                                                const std::string& root, const gt3r::Vfs::CourseRecipes::Reader& read) -> Bytes {
         if (!path.starts_with("car/")) return course(ini, label, path, root, read);
-        const auto text = ini.serialize();
+        // The course reader has taken what looks like a comment off, a color's #RRGGBB too.
+        const auto raw = gt3r::read_mod_folder_file(root, "bikes/" + label + ".ini");
+        if (!raw) throw FormatError("cannot read it");
+        const std::string text(text_of(*raw));
         std::string error;
         const auto def = db::parse_mod_car(text, &error);
         if (!def) throw FormatError(error);
@@ -235,13 +245,23 @@ gt3r::Vfs::CourseRecipes recipes(const gt3r::Volume* disc, std::string language)
         if (path.ends_with(".pat")) return def->model_file.empty() ? read(name + ".pat").value_or(Bytes{}) : Bytes{}; // (its own body: [paints])
         const auto donor = read(name);
         if (!donor) throw FormatError("missing " + name);
-        Bytes glb;
-        if (!def->model_file.empty()) {
-            auto file = gt3r::read_mod_folder_file(root, def->model_file);
-            if (!file) throw FormatError("missing " + def->model_file);
-            glb = std::move(*file);
+        if (def->model_file.empty()) return compose(*donor, text, {});
+        try {
+            const auto glb = gt3r::read_mod_folder_file(root, def->model_file);
+            if (!glb) throw FormatError("missing " + def->model_file);
+            auto out = compose(*donor, text, *glb);
+            // Read each part once here: a race cannot start without its bikes' files.
+            std::lock_guard lock(checked->mutex);
+            if (!checked->labels.contains(label)) {
+                const auto own = body(out);
+                for (int i = 0; own && i < int(Piece::Count); ++i) own->model(Piece(i), 0);
+                checked->labels.insert(label);
+            }
+            return out;
+        } catch (const std::exception& e) {
+            LOG_WARN("Mod bike %s: %s. It has its donor's body.", label.c_str(), e.what());
+            return *donor;
         }
-        return compose(*donor, text, glb);
     };
     return out;
 }
