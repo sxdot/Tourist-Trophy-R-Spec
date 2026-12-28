@@ -21,21 +21,29 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: ./.github/actions/compiler-cache
+        with:
+          name: ${{ matrix.target }}
       - name: Prepare SDK
         run: |
           yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.0.12077973' 'cmake;3.22.1'
       - name: Build and verify
         working-directory: android
+        env:
+          # A release also has x86_64: main builds both, to have both in the compiler cache for it.
+          ABIS: ${{ github.ref == 'refs/heads/main' && 'arm64-v8a,x86_64' || 'arm64-v8a' }}
         run: |
+          ccache -z
           if [[ "${{ matrix.target }}" == quest ]]; then
             ./fetch-sdl.sh --xr
-            ./gradlew -Pquest :app:assembleDebug
+            ./gradlew -Pquest -PcompilerLauncher=ccache :app:assembleDebug
             apk=app/build-quest/outputs/apk/debug/app-quest-debug.apk
           else
             ./fetch-sdl.sh
-            ./gradlew -Pabis=arm64-v8a :app:assembleDebug
+            ./gradlew -Pabis="$ABIS" -PcompilerLauncher=ccache :app:assembleDebug
             apk=app/build/outputs/apk/debug/app-debug.apk
           fi
+          ccache -s
           tools="$ANDROID_HOME/build-tools/35.0.0"
           "$tools/apksigner" verify "$apk"
           "$tools/zipalign" -c -P 16 4 "$apk"
@@ -54,10 +62,8 @@ jobs:
         with:
           submodules: true
           persist-credentials: false
-      - name: Install Ninja if absent
-        run: command -v ninja || HOMEBREW_NO_AUTO_UPDATE=1 brew install ninja
+      - uses: ./.github/actions/compiler-cache
+        with:
+          name: ios
       - name: Compile unsigned iOS app
-        run: |
-          ./tools/configure.sh -G Ninja -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 \
-            -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 -DGT3R_FETCH_SDL=ON -DTT_MOVIE_AC3=OFF
-          cmake --build build --parallel 4 --target ttr
+        run: ./tools/ci/ios-app.sh

@@ -79,6 +79,10 @@ jobs:
           path: ~/.cache/ccache
           key: ccache-${{ matrix.target }}-${{ github.sha }}
           restore-keys: ccache-${{ matrix.target }}-
+      - uses: ./.github/actions/compiler-cache
+        if: runner.os != 'Linux'
+        with:
+          name: ${{ matrix.target }}
       - uses: actions/cache@v4
         if: runner.os == 'Windows'
         id: angle
@@ -102,16 +106,18 @@ jobs:
             args+=(-DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 -DCMAKE_OSX_ARCHITECTURES=arm64)
             target=(ttr_app)
           fi
-          if [[ "$RUNNER_OS" == Linux ]]; then
-            args+=(-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            args+=(-G "Ninja Multi-Config" -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl)
           fi
+          args+=(-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
+          ccache -z
           ./tools/configure.sh -DGT3R_FETCH_SDL=ON -DGT3R_SDL_SHARED=OFF -DTT_MOVIE_AC3=OFF "${args[@]}"
           # (a broken Linux build goes on, to name every error at once)
           keep=()
           if [[ "$RUNNER_OS" == Linux ]]; then keep=(-- -k); fi
           if [[ "${{ inputs.tests }}" == true && "$RUNNER_OS" == Linux ]]; then target+=(tt_tour_test tt_online_test); fi
           cmake --build build --config Release --parallel 4 --target "${target[@]}" "${keep[@]}"
-          if [[ "$RUNNER_OS" == Linux ]]; then ccache -s; fi
+          ccache -s
       - name: Verify build and package
         shell: bash
         run: |
@@ -157,11 +163,11 @@ jobs:
         with:
           submodules: true
           persist-credentials: false
+      - uses: ./.github/actions/compiler-cache
+        with:
+          name: ios
       - name: Build the unsigned app with Xcode
-        run: |
-          ./tools/configure.sh -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 \
-            -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 -DGT3R_FETCH_SDL=ON -DTT_MOVIE_AC3=OFF
-          cmake --build build --config Release --target ttr -- -quiet
+        run: ./tools/ci/ios-app.sh
       - name: Package
         run: |
           version=${GITHUB_REF_NAME#v}
@@ -198,6 +204,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: ./.github/actions/compiler-cache
+        with:
+          name: ${{ matrix.target }}
       - name: Prepare SDK and SDL
         working-directory: android
         run: |

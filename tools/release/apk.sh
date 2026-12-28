@@ -14,7 +14,9 @@ export TTR_KEYSTORE="$RUNNER_TEMP/ttr.jks"
 trap 'rm -f "$TTR_KEYSTORE"' EXIT
 printf '%s' "$TTR_KEYSTORE_BASE64" | base64 --decode > "$TTR_KEYSTORE"
 unset TTR_KEYSTORE_BASE64
-./gradlew --no-daemon "${args[@]}" :app:assembleRelease
+ccache -z
+./gradlew --no-daemon "${args[@]}" -PcompilerLauncher=ccache :app:assembleRelease
+ccache -s
 tools="$ANDROID_HOME/build-tools/35.0.0"
 # Only the TT production certificate can sign updates to both packages.
 expected=fe1de1a842481b21650afea05fee3aec2e376c5c79194525c82e40e33244cab8

@@ -18,7 +18,8 @@ Manual desktop builds and mobile playtests produce workflow artifacts. Only a
    credentials block the draft. Both APKs must match the production certificate
    fingerprint in `tools/release/apk.sh`. The playtest application ID is never released.
 4. Run both manual build workflows. Review the [release checks](GAME.md#release-checks)
-   on the target devices. Test the release logic locally with Python 3.11 or newer
+   on the target devices. Run them on `main`: a tag's builds can only reuse the compiler
+   cache that `main` saved. Test the release logic locally with Python 3.11 or newer
    using `python3 tools/release/test_tag_release.py`.
 
 ## Each version

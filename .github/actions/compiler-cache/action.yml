@@ -1,0 +1,44 @@
+# ccache for a build job: installs it, and keeps its files between runs. Check the repository and its submodules out first.
+# A branch's run restores its own newest files or main's. A version tag can only read main's, so run the manual builds
+# on main before tagging.
+name: Compiler cache
+inputs:
+  name:
+    description: "What is being built. Jobs with the same name share their files."
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: ccache (Linux)
+      if: runner.os == 'Linux'
+      shell: bash
+      run: command -v ccache || { sudo apt-get update && sudo apt-get install -y ccache; }
+    - name: ccache (macOS)
+      if: runner.os == 'macOS'
+      shell: bash
+      run: command -v ccache || HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install ccache
+    # Visual Studio's generator takes no compiler launcher, so Windows builds with Ninja in the compiler's environment.
+    - name: ccache and MSVC environment (Windows)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        ./engine/gt4r/tools/ci/windows-ccache.ps1
+        ./engine/gt4r/tools/ci/msvc-env.ps1
+    - name: Settings
+      shell: bash
+      run: |
+        dir="$HOME/.cache/ccache" base="$GITHUB_WORKSPACE"
+        if [[ "$RUNNER_OS" == Windows ]]; then dir=$(cygpath -m "$dir"); base=$(cygpath -m "$base"); fi
+        mkdir -p "$dir"
+        {
+          echo "CCACHE_DIR=$dir"
+          echo "CCACHE_BASEDIR=$base"
+          echo "CCACHE_NOHASHDIR=true"
+          echo "CCACHE_COMPILERCHECK=content"
+          echo "CCACHE_MAXSIZE=1G"
+        } >> "$GITHUB_ENV"
+    - uses: actions/cache@v4
+      with:
+        path: ~/.cache/ccache
+        key: ccache-${{ inputs.name }}-${{ github.sha }}
+        restore-keys: ccache-${{ inputs.name }}-
