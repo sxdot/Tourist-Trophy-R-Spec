@@ -1,6 +1,7 @@
 #include "tt/storage.h"
 #include "tt/rider_edit.h"
 #include "base/file.h"
+#include "platform/document_tree.h"
 #include "platform/user_files.h"
 
 #include <algorithm>
@@ -109,7 +110,17 @@ string text_file(const string& path) {
 }
 // Both new slots and backups must be new files, even if a second
 // process has chosen the same name since the directory was scanned.
-bool create_file(const string& dest,gt3r::ByteSpan bytes) {
+static bool new_file(const string& dest,gt3r::ByteSpan bytes) {
+    // A folder picked on Android has no path fopen can open: its files are
+    // documents, made and written through the engine's file functions.
+    if(gt3r::platform::is_document_tree_path(dest)) {
+        if(gt3r::host_path_exists(dest))return false;
+        if(!gt3r::write_host_file(dest,bytes)) {
+            gt3r::host_remove(dest);
+            throw WriteError("Could not create "+dest);
+        }
+        return true;
+    }
 #ifdef _WIN32
     auto* f=_wfopen(std::filesystem::path(dest).c_str(),L"wbx");
 #else
@@ -124,6 +135,10 @@ bool create_file(const string& dest,gt3r::ByteSpan bytes) {
         gt3r::host_remove(dest);
         throw WriteError("Incomplete write to "+dest);
     }
+    return true;
+}
+bool create_file(const string& dest,gt3r::ByteSpan bytes) {
+    if(!new_file(dest,bytes))return false;
     const auto actual=gt3r::File::open(dest);
     if(!actual || actual->size()!=bytes.size())throw WriteError("Could not verify "+dest);
     for(size_t pos=0;pos<bytes.size();) {
