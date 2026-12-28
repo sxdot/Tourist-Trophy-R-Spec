@@ -1119,7 +1119,9 @@ void card_edits(const string& image,const string& output,const Events& book,gt4r
 // the garage, and kept while the mod is away.
 void mod_challenge(const gt3r::Volume& v,const Events& plain,const string& dir) {
     const string label="honda_test_challenge_05",key="ttc01_"+label;
-    const auto file=dir+"/"+label+".ini";
+    const auto folder=dir+"/bikes";
+    std::filesystem::create_directories(folder);
+    const auto file=folder+"/"+label+".ini";
     const auto add=[&](const string& career) {
         const string ini="[bike]\nlabel = "+label+"\nname = Test Challenge\nmaker = honda\ndonor = honda_cbr600rr_05\n"+career;
         gt3r::write_host_file(file,gt3r::Bytes(ini.begin(),ini.end()));
@@ -1167,7 +1169,7 @@ void mod_challenge(const gt3r::Volume& v,const Events& plain,const string& dir) 
     check(!Events(none,read).contains(key),"Mod bike without a challenge");
     auto lost=add("[career]\ncourse = no_such_course\n");
     check(!tt::mods::challenge(lost,label) && !Events(lost,read).contains(key),"Challenge on a missing course");
-    gt3r::host_remove(file);
+    std::filesystem::remove_all(folder);
 }
 
 int main(int argc,char** argv)try {
