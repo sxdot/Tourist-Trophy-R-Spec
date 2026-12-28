@@ -63,9 +63,11 @@ class Human {
     bool on_stage=false;
     render::Mat4 bone(int node) const;
     render::Vec3 origin{};
-    bool dirty=true;
+    bool dirty=true,posed=false;
     void pose();
 public:
+    // Keep the last picture's shape for this one. A large grid does so for the riders far away, in turns.
+    bool hold=false;
     Human(render::GpuContext&,gt3r::Vfs&,const Outfit&,int lod,bool menu=false,gt3r::u32 color=0);
     void update(const std::map<std::string,render::Mat4>& nodes);
     void update(const RidingRecord& record);

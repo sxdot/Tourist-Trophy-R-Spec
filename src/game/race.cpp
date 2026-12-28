@@ -284,6 +284,7 @@ class Race final:public TrackScreen {
         restart();
     }
     std::vector<std::unique_ptr<BikeVisual>> riders;
+    size_t pictures=0;
     RaceEffects effects;
     std::array<std::unique_ptr<render::View3D>,2> views;
     render::DetailPlan detail_plan;
@@ -1330,6 +1331,14 @@ class Race final:public TrackScreen {
         if(high)detail_plan.begin(host.detail_budget(),{*host.gpu(),*views[p],pose.eye,pose.view,
                         projection},views[p]->stats().triangles,riders.size());
         else detail_plan.stop();
+        // Past the disc's six riders, those further off change shape every second or fourth picture.
+        ++pictures;
+        for(size_t i=0;i<riders.size();++i) {
+            const auto& s=race->field.bikes[i].state;
+            const float away=render::length(render::Vec3{s.get(0x7f0),s.get(0x7f4),s.get(0x7f8)}-pose.eye);
+            const size_t turns=riders.size()<=6 || int(i)==target || away<20?1:away<60?2:4;
+            riders[i]->human.hold=(pictures+i)%turns!=0;
+        }
         if(project)for(size_t i=0;i<riders.size();++i)
             if(!(network && network->session.result(int(i)).out))
                 riders[i]->cast(items,race->field.bikes[i],pose.eye,pose.near);

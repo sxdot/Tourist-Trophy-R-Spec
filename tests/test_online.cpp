@@ -4,6 +4,8 @@
 #include "tt/assets.h"
 #include "tt/rider_dimensions.h"
 #include "tt/rider_edit.h"
+#include "tt/rider_skin.h"
+#include "gt4r/race/driver_figure.h"
 #include "gt4r/formats/course/course_file.h"
 #include "net/relay_server.h"
 #include <algorithm>
@@ -419,7 +421,14 @@ void full_room(gt4r::Disc& image, gt4r::db::SpecDb& db, const tt::game::Catalog&
         check(all([&](const Peer& p) { return p.race->digest() == host.race->digest(); }), "different worlds");
     };
     check(all([](const Peer& p) { return p.match->seats.size() == kRiders && p.match->humans == kPlayers; }), "CPU bikes missing");
+    // One copy moves its riders in turn: the others' threads have to give the same race, and the same riders.
+    peers[1]->world->side_by_side = false;
     drive(150);
+    for (size_t i = 0; i < size_t(kRiders); ++i) {
+        const auto& a = host.world->pose(i).riding.pose.values;
+        const auto& b = peers[1]->world->pose(i).riding.pose.values;
+        check(std::ranges::equal(a, b, [](auto x, auto y) { return x.bits == y.bits; }), "riders differ between threads");
+    }
     for (int i = 0; i < kPlayers; ++i) {
         const auto& s = host.world->field.bikes.at(i).state;
         check(s.bytes[0x462] == i % 2 && s.bytes[0x6b9], "per-rider controls or shared judgment lost");
@@ -436,6 +445,41 @@ void full_room(gt4r::Disc& image, gt4r::db::SpecDb& db, const tt::game::Catalog&
 
 // The riders past the painted marks need a real place on TT's starting grids. Exercise
 // the course loader and the first collision/clock steps for every layout.
+// The picture's quicker skinning against the program's own arithmetic, on every rider and suit.
+void skins(const gt3r::Volume& disc) {
+    size_t vertices = 0;
+    double exact = 0, quick = 0;
+    float off = 0, turned = 0;
+    for (const auto& e : disc.entries()) {
+        if (!e.path.starts_with("rider/lod/")) continue;
+        const auto set = disc.read(e);
+        for (const auto& part : gt4r::race::driver_parts(set)) {
+            if (!part.skinned) continue;
+            const tt::RiderSkin skin(set, int(part.model), 0);
+            gt4r::mdls::Palette palette(gt4r::mdls::read_bones(set).size());
+            for (size_t i = 0; i < palette.size(); ++i)
+                palette[i] = gt3r::render::translate({.01f * float(i), -.02f * float(i), .3f}) * gt3r::render::rotate_y(.07f * float(i)) * gt3r::render::rotate_x(.05f * float(i));
+            const auto start = std::chrono::steady_clock::now();
+            auto a = skin.pose(palette);
+            const auto middle = std::chrono::steady_clock::now();
+            auto b = a;
+            skin.show(palette, b);
+            const auto end = std::chrono::steady_clock::now();
+            exact += std::chrono::duration<double, std::milli>(middle - start).count();
+            quick += std::chrono::duration<double, std::milli>(end - middle).count();
+            for (size_t i = 0; i < a.vertices.size(); ++i)
+                for (int k = 0; k < 3; ++k) {
+                    off = std::max(off, std::fabs(a.vertices[i].pos[k] - b.vertices[i].pos[k]));
+                    turned = std::max(turned, std::fabs(a.vertices[i].normal[k] - b.vertices[i].normal[k]));
+                }
+            vertices += a.vertices.size();
+        }
+    }
+    std::cout << vertices << " rider vertices: " << exact << " ms exact, " << quick << " ms for the picture, apart by "
+              << off * 1000 << " mm and " << turned << " of a normal\n";
+    check(vertices && off < 1e-4f && turned < 1e-2f, "rider skinning");
+}
+
 void layouts(const gt3r::Volume& disc, gt4r::db::SpecDb& db, const tt::game::Catalog& catalog, Lobby& lobby) {
     const auto bike = lobby.build({});
     tt::motion::Machine machine;
@@ -519,6 +563,7 @@ int main(int argc, char** argv) try {
     Lobby lobby(session, db, catalog, image->info());
     std::cout << "Online group " << lobby.disc().name << " (" << lobby.disc().id << ")\n";
     catalog_checks(db, catalog, lobby);
+    skins(disc);
     layouts(disc, db, catalog, lobby);
     full_room(*image, db, catalog);
     run(*image, db, catalog, false);

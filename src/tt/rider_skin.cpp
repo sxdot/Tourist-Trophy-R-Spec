@@ -3,6 +3,7 @@
 #include "gt4r/formats/model/mdls.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <map>
 
@@ -73,7 +74,15 @@ void RiderSkin::bind(ByteSpan set, const gt3r::scene::Mesh& mesh, const std::vec
             if (!match) ++missed_;
             else if ((match->bones != original.bones || match->weights != original.weights) &&
                      weights(*match) != weights(original)) ++different_;
-            binding_.push_back({original, {m[12], m[13], m[14]}});
+            Binding b{original, {m[12], m[13], m[14]}, {}, {}, {}};
+            for (size_t i = 0; i < 3; ++i) {
+                b.pos[i] = (original.packed ? float(original.ipos[i]) * original.scale : original.pos[i]);
+                b.normal[i] = original.packed ? float(original.inormal[i]) : original.normal[i];
+            }
+            const float unit = std::bit_cast<float>(original.weight_unit);
+            for (size_t i = 0; i < 4; ++i)
+                b.weights[i] = original.packed ? float(original.iweight[i]) * unit : original.weights[i];
+            binding_.push_back(std::move(b));
         }
     }
     if (binding_.size() != mesh.vertices.size()) throw FormatError("Incomplete rider packet list");
@@ -95,6 +104,31 @@ void RiderSkin::apply(const mdls::Palette& palette, gt3r::scene::Mesh& out) cons
         for (size_t j = 0; j < 3; ++j) {
             v.pos[j] += b.translation[j];
             if (!std::isfinite(v.pos[j])) throw FormatError("Non-finite posed vertex");
+        }
+    }
+}
+
+void RiderSkin::show(const mdls::Palette& palette, gt3r::scene::Mesh& out) const {
+    if (palette.size() != slots_) throw FormatError("Incorrect rider palette size");
+    if (out.vertices.size() != binding_.size()) throw FormatError("Incorrect rider mesh size");
+    for (size_t i = 0; i < binding_.size(); ++i) {
+        const auto& b = binding_[i];
+        float pos[3]{}, normal[3]{};
+        for (size_t k = 0; k < 4; ++k) {
+            const float w = b.weights[k];
+            if (w == 0 || b.vertex.bones[k] >= palette.size()) continue;
+            const auto& m = palette[b.vertex.bones[k]];
+            for (int r = 0; r < 3; ++r) {
+                pos[r] += w * (m.at(r, 0) * b.pos[0] + m.at(r, 1) * b.pos[1] + m.at(r, 2) * b.pos[2] + m.at(r, 3));
+                normal[r] += w * (m.at(r, 0) * b.normal[0] + m.at(r, 1) * b.normal[1] + m.at(r, 2) * b.normal[2]);
+            }
+        }
+        const float size = std::sqrt(normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]);
+        auto& v = out.vertices[i];
+        for (int r = 0; r < 3; ++r) {
+            v.pos[r] = pos[r] + b.translation[size_t(r)];
+            v.normal[r] = size > 0 ? normal[r] / size : b.vertex.normal[r];
+            if (!std::isfinite(v.pos[r])) throw FormatError("Non-finite posed vertex");
         }
     }
 }

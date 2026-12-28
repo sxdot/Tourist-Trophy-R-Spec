@@ -8,8 +8,10 @@
 #include "gt4r/race/split_battle.h"
 #include "gt4r/sim/program.h"
 #include "gt4r/sim/rules_wear.h"
+#include "base/parallel_for.h"
 #include <algorithm>
 #include <cmath>
+#include <exception>
 #include <numeric>
 
 namespace tt::race {
@@ -436,6 +438,18 @@ void Session::place_rider(size_t i) {
 void Session::move_riders() {
     if(mounts.empty())return;
     const auto edges=fall::walls::runway_edges(field.walls);
+    if(mounts.size()>6 && !rules.tandem) {
+        // A rider's step changes that rider alone and reads the field, so a large grid's run side by side. The wall
+        // checks, which can start a fall on the bike, follow in order: no rider reads what they write on another's.
+        std::array<std::exception_ptr,kMaxField> failed{};
+        gt3r::parallel_for(mounts.size(),side_by_side?4:1,[&](size_t i) {
+            try {riders[i].advance(field.bikes[i],mounts[i].rig,mounts[i].skeleton,false,&field,&recovery);}
+            catch(...) {failed.at(i)=std::current_exception();}
+        });
+        for(const auto& e:failed)if(e)std::rethrow_exception(e);
+        for(size_t i=0;i<mounts.size();++i)riders[i].check_wall(field.bikes[i],mounts[i].rig,edges);
+        return;
+    }
     for(size_t i=0;i<mounts.size();++i) {
         auto& bike=field.bikes[i];
         auto& seat=riders[i];

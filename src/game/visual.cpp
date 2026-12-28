@@ -139,16 +139,17 @@ void Human::update(const posture::Skeleton& world) {
 }
 
 void Human::pose() {
-    if(!dirty)return;
+    if(!dirty || (hold && posed))return;
     for(auto& p:parts) if(p.skin) {
         for(size_t i=0;i<p.bones.size();++i) {
             const auto& b=p.bones[i];
             p.palette.at(b.index)=bone(p.nodes[i])*b.inverse_bind;
         }
-        p.skin->apply(p.palette,p.meshes[0]);
+        p.skin->show(p.palette,p.meshes[0]);
         if(!p.gpu->update_geometry(p.meshes))throw FormatError("Unable to upload rider");
     }
     dirty=false;
+    posed=true;
 }
 void Human::cast(Items& items,const Projection& projection) {
     if(projection.alpha<.005f)return;
