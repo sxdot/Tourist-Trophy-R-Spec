@@ -18,7 +18,8 @@ struct Body {
     unsigned pieces = 0; // those with a mesh, a bit each
     bool has(Piece p) const { return pieces >> int(p) & 1; }
     // One part in the bike's frame (from the swingarm's pivot, facing -z).
-    gt3r::scene::Model model(Piece, unsigned paint) const;
+    // `outline`: without its materials, so no picture is decoded for a shadow.
+    gt3r::scene::Model model(Piece, unsigned paint, bool outline = false) const;
 };
 std::optional<Body> body(gt3r::ByteSpan file);
 

@@ -39,10 +39,10 @@ void BikeShadow::load(GpuContext& gpu,gt3r::ByteSpan car,const Motorcycle& bike,
     const auto own=mods::body(car);
     if(own) {
         // A mod's own silhouette, else all of its body as it rests.
-        auto shape=own->model(mods::Piece::Shadow,0);
+        auto shape=own->model(mods::Piece::Shadow,0,true);
         if(shape.meshes.empty())
             for(const auto piece:{mods::Piece::Chassis,mods::Piece::Bars,mods::Piece::Fork,mods::Piece::Swingarm})
-                gt3r::course::append_model(shape,own->model(piece,0));
+                gt3r::course::append_model(shape,own->model(piece,0,true));
         shape.compute_bounds();
         upload(0,std::move(shape));
     }

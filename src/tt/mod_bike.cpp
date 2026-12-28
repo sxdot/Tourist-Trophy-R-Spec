@@ -64,12 +64,16 @@ std::vector<Piece> node_pieces(const Value& doc) {
 }
 
 // The file with one part's meshes alone. Every node keeps its place.
-Bytes only(ByteSpan glb, Piece piece) {
+Bytes only(ByteSpan glb, Piece piece, bool outline) {
     Value doc = Value::parse(document(glb));
     const auto pieces = node_pieces(doc);
     Value* nodes = doc.member("nodes");
     for (size_t i = 0; i < pieces.size(); ++i)
         if (pieces[i] != piece) nodes->item(i)->erase("mesh");
+    if (Value* meshes = outline ? doc.member("meshes") : nullptr)
+        for (size_t i = 0; i < meshes->size(); ++i)
+            if (Value* prims = meshes->item(i)->member("primitives"))
+                for (size_t k = 0; k < prims->size(); ++k) prims->item(k)->erase("material");
     std::string text = doc.dump();
     text.resize((text.size() + 3) & ~size_t(3), ' ');
     Bytes out(glb.begin(), glb.begin() + 20);
@@ -153,7 +157,7 @@ std::optional<Body> body(ByteSpan file) {
     return out;
 }
 
-gt3r::scene::Model Body::model(Piece piece, unsigned paint) const {
+gt3r::scene::Model Body::model(Piece piece, unsigned paint, bool outline) const {
     if (!has(piece)) return {};
     gt3r::GlbOptions o;
     if (!def.paints.empty()) {
@@ -163,7 +167,7 @@ gt3r::scene::Model Body::model(Piece piece, unsigned paint) const {
     o.materials = def.materials;
     o.looks = gt4r::race::own_body_looks();
     o.reflection_rows = std::array<float, 2>{1, 0};
-    auto out = gt3r::load_glb(only(glb, piece), o, def.label);
+    auto out = gt3r::load_glb(only(glb, piece, outline), o, def.label);
     const auto& p = def.rig.at("pivot");
     for (auto& mesh : out.meshes) {
         mesh.lod = 0;
