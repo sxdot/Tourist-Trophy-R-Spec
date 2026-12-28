@@ -12,7 +12,8 @@ mods/my_bike/
 ```
 
 The bike is in Arcade Mode from the start, on the same lists as its donor, and in the bike picker, Free Run,
-Time Trial and the CPU's grid. Nothing in TT Mode awards it: add it to a garage with the save editor.
+Time Trial and the CPU's grid. In TT Mode it is won as the disc's bikes are: Challenge Mode has a race for it beside
+its donor's, and winning that puts it in the garage. See [`[career]`](#career).
 Mod bikes cannot be ridden online, and a PS2 memory card cannot hold them. If the mod is removed, a rider file
 keeps the bike's lines and lap times, and the bike is back when the mod is.
 
@@ -64,6 +65,20 @@ thumb = pictures/thumb.png
 `power_ps` or `torque_nm` in `[powertrain]` scales the donor's curve instead of `curve`.
 `[raw.<TABLE>]` sets bytes of the bike's own rows, as in a car mod. Tourist Trophy's `CHASSIS` rows have
 80 bytes of rig values first (the `[rig]` section writes them) and Gran Turismo 4's fields from 0x50 on.
+
+### [career]
+
+The bike's challenge in TT Mode is a copy of its donor's: the same class, course, laps and rivals. All of this is optional.
+
+```ini
+[career]
+challenge = yes                  ; no: Arcade Mode only. Or a bike of the disc, to copy its challenge instead
+course = tt_mini                 ; another course, a mod's too
+laps = 3
+```
+
+A challenge on a mod's course is only there while that course is installed. If the bike's mod is removed, the rider file
+keeps the win. A PS2 memory card cannot hold it.
 
 ## A body of its own
 

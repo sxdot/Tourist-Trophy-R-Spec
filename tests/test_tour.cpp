@@ -4,6 +4,7 @@
 #include "release_counts.h"
 #include "supersport.h"
 #include "tt/progress.h"
+#include "tt/mod_bike.h"
 #include "tt/rider_edit.h"
 #include "tt/rider_card.h"
 #include "tt/storage.h"
@@ -1114,6 +1115,61 @@ void card_edits(const string& image,const string& output,const Events& book,gt4r
     std::cout<<"practice="<<practice<<" edited="<<edited<<'\n';
 }
 }
+// A mod bike's own challenge in TT Mode: copied from the donor's, won, put in
+// the garage, and kept while the mod is away.
+void mod_challenge(const gt3r::Volume& v,const Events& plain,const string& dir) {
+    const string label="honda_test_challenge_05",key="ttc01_"+label;
+    const auto file=dir+"/"+label+".ini";
+    const auto add=[&](const string& career) {
+        const string ini="[bike]\nlabel = "+label+"\nname = Test Challenge\nmaker = honda\ndonor = honda_cbr600rr_05\n"+career;
+        gt3r::write_host_file(file,gt3r::Bytes(ini.begin(),ini.end()));
+        return gt4r::db::SpecDb([&v,file](const string& path)->std::optional<gt3r::Bytes> {
+            if(path=="mods/.cars") {
+                const auto line="tt_test\t"+file+"\n";
+                return gt3r::Bytes(line.begin(),line.end());
+            }
+            if(auto* e=v.find(path))return v.read(*e);
+            return {};
+        },[&v](const string& path){return v.list_dir(path);},gt4r::db::names_language(tt::release_for_volume(v).language));
+    };
+    const auto read=[&](const string& path)->std::optional<gt3r::Bytes> {
+        if(auto* e=v.find(path))return v.read(*e);
+        return {};
+    };
+    auto db=add("[career]\ncourse = tt_mini\nlaps = 4\n");
+    Events book(db,read);
+    const auto& from=plain.event("ttc01_honda_cbr600rr_05");
+    const auto& own=book.event(key);
+    check(tt::mods::challenge(db,label) && !tt::mods::challenge(db,"honda_nothing"),"Mod challenge lookup");
+    check(own.mod && own.challenge() && own.level==from.level && own.grid.size()==from.grid.size(),"Mod challenge copies the donor's");
+    check(own.grid.front().car==label && own.grid.back().car==from.grid.back().car,"Mod challenge riders");
+    check(own.data.course=="tt_mini" && own.data.laps==4,"Mod challenge course and laps");
+    check(!book.event("ttc01_honda_cbr600rr_05").mod && book.event("ttc01_honda_cbr600rr_05").unit==from.unit,"Disc challenge unchanged");
+    check(book.challenges.size()==plain.challenges.size()+1 && book.prizes.size()==plain.prizes.size()+1,"Mod challenge lists");
+    check(book.licenses==plain.licenses && !book.prizes[plain.prizes.size()-1].mod && book.prizes.back().mod,"Disc prizes keep their numbers");
+
+    auto p=Progress::fresh(book);
+    for(const auto& test:book.licenses) {
+        auto& r=p.records[test];
+        r.place=r.medal=1;
+    }
+    const auto received=p.received;
+    p.finish(book,victory(own));
+    check(p.result(key).place==1 && p.owns(label,0) && p.received==received,"Mod challenge win");
+    const auto text=p.encode();
+    check(Progress::decode(book,text).encode()==text,"Mod challenge in the rider file");
+    const auto away=Progress::decode(plain,text);
+    check(!away.garage.contains(label) && away.encode().find(key)!=string::npos,"Rider without the mod");
+    const auto back=Progress::decode(book,away.encode());
+    check(back.owns(label,0) && back.result(key).place==1,"Mod bike back with its challenge");
+
+    auto none=add("[career]\nchallenge = no\n");
+    check(!Events(none,read).contains(key),"Mod bike without a challenge");
+    auto lost=add("[career]\ncourse = no_such_course\n");
+    check(!tt::mods::challenge(lost,label) && !Events(lost,read).contains(key),"Challenge on a missing course");
+    gt3r::host_remove(file);
+}
+
 int main(int argc,char** argv)try {
     if(argc==2 && string(argv[1])=="--releases") {
         releases();
@@ -1151,6 +1207,7 @@ int main(int argc,char** argv)try {
     test_card_profile(db,book);
     starting_grids(db,book);
     editor_sheets(db,book);
+    if(argc==3)mod_challenge(v,book,argv[2]);
     test(book,argc==3?argv[2]:"");
     return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}

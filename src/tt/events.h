@@ -31,6 +31,7 @@ struct Reward {
     std::string condition, event, kind, item;
     List kit;
     int paint=-1; // dash in PresentData, resolved by its get_car script
+    bool mod=false; // a mod bike's. Its number is not kept: it moves as mods come and go
     bool earned(int place,int class_medal) const;
 };
 struct Event {
@@ -40,6 +41,7 @@ struct Event {
     List allowed;
     int level=0;
     size_t unit=0; // Database row position used by the menu record, distinct from the row id.
+    bool mod=false; // a mod bike's challenge: no unit, the menu keeps its record by the label
     int section=-1, speed=0, approach=0;
     int min_cc=0, max_cc=0;
     bool course_experience=true;

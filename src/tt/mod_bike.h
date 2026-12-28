@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gt4r/formats/db/mod_cars.h"
+#include "gt4r/formats/db/specdb.h"
 #include "scene/model.h"
 #include "vfs/vfs.h"
 
@@ -25,6 +26,9 @@ std::optional<Body> body(gt3r::ByteSpan file);
 
 // `donor` with the mod's own values, and `glb` (empty: the donor's body is kept).
 gt3r::Bytes compose(gt3r::ByteSpan donor, const std::string& ini, gt3r::ByteSpan glb);
+
+// Whether TT Mode has the bike's own challenge, on a course that is there.
+bool challenge(gt4r::db::SpecDb&, const std::string& bike);
 
 // The Vfs's recipes: the mod courses' (gt4r::course::mod_course_recipes) and the
 // bikes' at car/open/<label>, car/menu/<label> and car/lod/<label>.

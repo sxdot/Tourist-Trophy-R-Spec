@@ -133,7 +133,7 @@ struct Profile {
                 if(!j)p.records[key].best=ms;
             }
         }
-        for(const auto& key:book.challenges)result(key);
+        for(const auto& key:book.challenges)if(!book.event(key).mod)result(key);
         for(const auto& series:book.series) {
             for(const auto& key:series.rounds)result(key);
             if(!series.championship.empty())result(series.championship);
@@ -143,6 +143,7 @@ struct Profile {
         // tell which prizes the rider has seen.
         for(size_t i=0;i<book.prizes.size();++i) {
             const auto& prize=book.prizes[i];
+            if(prize.mod)continue;
             const bool school=prize.event.size()==3 && prize.event.starts_with("lt");
             const bool shown=foreign
                 ?prize.earned(p.result(prize.event).place,school?p.class_medal(prize.event.back()-'0'):0)

@@ -196,7 +196,7 @@ void Progress::prizes(const Events& book,const string& key,int paint,Award& win,
             if(riding().plate==next)continue;
             win.plate=next;
         }
-        received.insert(id);
+        if(!p.mod)received.insert(id);
     }
 }
 

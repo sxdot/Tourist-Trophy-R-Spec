@@ -211,7 +211,8 @@ Events::Events(db::SpecDb& db,const db::SpecDb::Reader& read)
         }
         if(race->course.empty())continue;
         Event e;
-        e.unit=index;
+        e.mod=race->label.starts_with("ttc01_") && db.mod_cars().def(race->label.substr(6));
+        e.unit=e.mod?size_t(-1):index;
         e.data=std::move(*race);
         const auto& d=e.data;
         const ByteSpan r=d.bytes;
@@ -249,10 +250,22 @@ Events::Events(db::SpecDb& db,const db::SpecDb::Reader& read)
             licenses.push_back(id);
         }
     }
+    const auto& added=db.mod_cars();
     for(int level=0;level<=4;++level) {
-        for(auto& model:list("level0"+std::to_string(level))) {
+        const auto& models=list("level0"+std::to_string(level));
+        for(auto& model:models) {
             auto id="ttc01_"+model;
             if(!contains(id) || event(id).grid.empty()) throw FormatError("Incomplete challenge "+id);
+            data_.at(id).level=level;
+            challenges.push_back(id);
+        }
+        // The mods' own, on the page of the challenge each is a copy of.
+        for(const auto& label:added.labels()) {
+            const auto* def=added.def(label);
+            const auto id="ttc01_"+label;
+            if(!def || !contains(id) || event(id).grid.empty() || event(id).grid.front().car!=label)continue;
+            const auto& from=def->challenge_of.empty()?def->donor:def->challenge_of;
+            if(std::find(models.begin(),models.end(),from)==models.end())continue;
             data_.at(id).level=level;
             challenges.push_back(id);
         }
@@ -294,6 +307,13 @@ Events::Events(db::SpecDb& db,const db::SpecDb::Reader& read)
         int paint=0;
         if(std::from_chars(color.data(),color.data()+color.size(),paint).ec==std::errc{})
             p.paint=std::max(0,paint-1);
+        prizes.emplace_back(std::move(p));
+    }
+    for(const auto& key:challenges)if(event(key).mod) {
+        Reward p;
+        p.condition="challenge"; p.event=key;
+        p.kind="car"; p.item=key.substr(6);
+        p.mod=true;
         prizes.emplace_back(std::move(p));
     }
 }

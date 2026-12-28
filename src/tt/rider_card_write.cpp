@@ -181,6 +181,7 @@ struct Writer {
         check(after.challenge.empty(),"Collect the pending Challenge prize in Tourist Trophy R-Spec first.");
         for(const auto& [key,r]:after.records) {
             const auto& race=book.event(key);
+            if(race.mod)continue; // the card has no place for it
             check(race.unit<768,"Unexpected race record index.");
             const auto value=r.unit(race);
             if(before.result(key).unit(race)==value)continue;
@@ -201,7 +202,7 @@ struct Writer {
         auto p=after;
         p.received=p.displayed;
         for(auto it=p.records.begin();it!=p.records.end();) {
-            if(!it->second.place && !it->second.medal && !it->second.best)it=p.records.erase(it);
+            if(book.event(it->first).mod || (!it->second.place && !it->second.medal && !it->second.best))it=p.records.erase(it);
             else ++it;
         }
         return p.encode();

@@ -335,6 +335,9 @@ Progress Progress::decode(const Events& book,std::string_view text) {
             require(k.size()<=48);
             p.closet.insert(k);
             if(v=="2")p.new_items.insert(k);
+        }else if(s.name=="results" && k.starts_with("ttc01_") && bike_label(k.substr(6)) && !book.contains(k)) {
+            p.absent.push_back({s.name,k,v}); // the challenge of a mod bike this copy lacks
+            if(auto line=d.get("presentations",k))p.absent.push_back({"presentations",k,*line});
         }else if(s.name=="results") {
             require(book.contains(k));
             auto& r=p.records[k];
@@ -409,10 +412,20 @@ Progress Progress::decode(const Events& book,std::string_view text) {
     }
     if(auto challenge=d.get("tt","challenge")) {
         unpack(*challenge,p.challenge,p.challenge_paint);
-        require(book.contains(p.challenge));
-        const auto& event=book.event(p.challenge);
-        require(event.challenge() && !event.grid.empty() && p.result(p.challenge).present==0);
-        require(p.challenge_paint>=0 && p.challenge_paint<book.bikes.at(event.grid.front().car).paints);
+        require(p.challenge_paint>=0);
+        if(p.challenge.starts_with("ttc01_") && bike_label(p.challenge.substr(6)) && !book.contains(p.challenge)) {
+            // A mod bike won but not collected: its prize waits for the mod.
+            p.absent.push_back({"tt","challenge",*challenge});
+            p.challenge.clear();
+            p.challenge_paint=0;
+        } else {
+            require(book.contains(p.challenge));
+            const auto& event=book.event(p.challenge);
+            require(event.challenge() && !event.grid.empty() && p.result(p.challenge).present==0);
+            const int paints=book.bikes.at(event.grid.front().car).paints;
+            if(event.mod && p.challenge_paint>=paints)p.challenge_paint=0;
+            require(p.challenge_paint<paints);
+        }
     }
     if(auto key=get("id","series");!key.empty()) {
         const auto& series=book.cup(key);

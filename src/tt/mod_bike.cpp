@@ -269,4 +269,13 @@ gt3r::Vfs::CourseRecipes recipes(const gt3r::Volume* disc, std::string language)
     };
     return out;
 }
+
+bool challenge(gt4r::db::SpecDb& db, const std::string& bike) {
+    const auto* labels = db.labels("RACE");
+    const auto* races = db.table("RACE");
+    const auto* courses = db.labels("COURSE");
+    const auto id = labels ? labels->id("ttc01_" + bike) : std::nullopt;
+    const auto row = id && races ? races->row(*id) : gt3r::ByteSpan{};
+    return courses && row.size() >= 4 && courses->label(gt3r::rd32(row, 0));
+}
 } // namespace tt::mods

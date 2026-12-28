@@ -87,6 +87,7 @@ void records(GameState& g,const Events& book,const Progress& p) {
     series_state(g,book,p.cup);
     for(auto& [key,r]:p.records) {
         const auto& e=book.event(key);
+        if(e.mod)g.mod_race_units[key]=r.unit(e);
         if(e.unit>=g.race_units.size())continue;
         g.race_units[e.unit]=r.unit(e);
     }
@@ -157,10 +158,18 @@ Progress Card::snapshot() const {
     p.last_place=last->get("type").to_string()=="event" && text.size()==1 &&
         text[0]>='1' && text[0]<='4'?text[0]-'0':0;
     for(auto& [key,r]:p.records) {
-        const auto unit=book.event(key).unit;
-        if(unit>=g.race_units.size())continue;
-        r.present=int(g.race_units[unit]>>8&15);
-        r.spot=int(g.race_units[unit]>>12&15);
+        const auto& e=book.event(key);
+        u32 unit=0;
+        if(e.mod) {
+            const auto kept=g.mod_race_units.find(key);
+            if(kept==g.mod_race_units.end())continue;
+            unit=kept->second;
+        } else {
+            if(e.unit>=g.race_units.size())continue;
+            unit=g.race_units[e.unit];
+        }
+        r.present=int(unit>>8&15);
+        r.spot=int(unit>>12&15);
     }
     if(!p.challenge.empty() && p.result(p.challenge).present!=0) {
         p.challenge.clear();
@@ -198,7 +207,7 @@ Progress Card::snapshot() const {
     p.favorite_courses=g.favorite_courses;
     read_courses(p,g,book,database);
     for(size_t i=0;i<book.prizes.size();++i)
-        if(g.presents.at(i/32)&(1u<<(i%32)))p.displayed.insert(int(i));
+        if(!book.prizes[i].mod && g.presents.at(i/32)&(1u<<(i%32)))p.displayed.insert(int(i));
     return p;
 }
 void Card::publish(const Progress& p,bool load) {
@@ -216,6 +225,7 @@ void Card::publish(const Progress& p,bool load) {
         g.bspec_distance=p.bspec_distance;
         g.race_session={};
         g.race_units.fill(0xfff0);
+        g.mod_race_units.clear();
         g.presents.fill(0);
         g.license_record=empty_license;
         g.course_record=empty_courses;

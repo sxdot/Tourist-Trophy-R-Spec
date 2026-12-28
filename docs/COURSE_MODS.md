@@ -13,7 +13,8 @@ mods/my_course/
 ```
 
 The course is on Arcade Mode's course strip, on TT Mode's course page for practice, in the R-Spec menu's
-Quick race and Event creator, and in the online lobby's course list. Its lap times are kept with the rider.
+Quick race and Event creator, and in the online lobby's course list. A mod bike's
+challenge in TT Mode can be [held on it](BIKE_MODS.md#career). Its lap times are kept with the rider.
 
 ## The course file
 
