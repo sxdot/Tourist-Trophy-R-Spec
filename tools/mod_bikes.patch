@@ -203,7 +203,15 @@
          }
      });
      // RACINGMODIFY: the treads (+0x02 / +0x04 mm; the track is the tread less twice the wheel offset at +0x13 / +0x14) and the
-@@ -956,6 +991,7 @@
+@@ -916,6 +951,7 @@
+         const u32 lim = clamp8(*d.max_rpm / 100.0f);
+         const int gap = int(get8(*en, 0x51)) - int(get8(*en, 0x50));
+         put8(*en, 0x51, lim), put8(*en, 0x50, clamp8(int(lim) - std::max(0, gap)));
++        put8(*en, 0x6D, lim), put8(*en, 0x6E, 0); // the tachometer: its red zone, and the dial that fits
+     }
+     if (d.output_pct) put8(*en, 0x6F, *d.output_pct);
+     if (d.idle_rpm) put8(*en, 0x52, clamp8(*d.idle_rpm / 10.0f));
+@@ -956,6 +992,7 @@
          put8(*ge, 0x24, u32(d.gears.size()));
          put8(*ge, 0x23, 0), put8(*ge, 0x25, 0); // a box of steps, its ratios as written
      }
@@ -211,7 +219,7 @@
      if (d.reverse) put16(*ge, 0x16, clamp16(*d.reverse * 1000.0f));
      if (d.final_drive) {
          const u32 f = clamp16(*d.final_drive * 1000.0f);
-@@ -1006,48 +1042,47 @@
+@@ -1006,48 +1043,47 @@
          return donor_set;
      };
  
@@ -275,7 +283,7 @@
          } else if (!makers.empty()) {
              st.warnings.push_back(gt3r::data::not_a_maker_warning(d.maker));
          }
-@@ -1069,7 +1104,7 @@
+@@ -1069,7 +1105,7 @@
      // VARIATION<language>, u32 42}).
      const u32 group = new_id(d.label, "VARIATION", 0);
      std::map<std::string, std::vector<u32>> paint_names; // [paints]' names in each VARIATION<language>'s pool
@@ -284,7 +292,7 @@
      for (const std::string& t : db.table_names()) {
          if (t.rfind("CAR_NAME_", 0) == 0) {
              const std::string lang = t.substr(9);
-@@ -1189,7 +1224,7 @@
+@@ -1189,7 +1225,7 @@
          st.error = m;
          return false;
      };
@@ -293,7 +301,7 @@
      const std::string dir = d.file.substr(0, mod_file_name_at(d.file));
      const std::optional<Bytes> file = gt3r::read_host_file(dir + d.records);
      if (!file) return fail("the donor '" + d.donor + "' is not a car of this disc, and its records file " + d.records + " is not read");
-@@ -1421,7 +1456,7 @@
+@@ -1421,7 +1457,7 @@
          const size_t tab = line.find('\t');
          if (tab == std::string_view::npos) continue;
          const std::string mod(line.substr(0, tab)), file(line.substr(tab + 1));
@@ -302,7 +310,7 @@
          if (before && std::any_of(before->statuses().begin(), before->statuses().end(), [&](const ModCarStatus& s) { return s.file == file; })) continue;
          ModCarStatus st;
          st.mod = mod, st.file = file;
-@@ -1661,9 +1696,10 @@
+@@ -1661,9 +1697,10 @@
      const std::string body = d->imported ? d->label : d->body.empty() ? d->donor : d->body; // (an imported car's own: files/piece/...)
      const std::string stand_in = (pack ? "image/piece/" : "piece/") + folder + "/" + body + std::string(ext);
      Picture out;
