@@ -90,6 +90,7 @@ add_library(tt_physics STATIC
     "${CMAKE_CURRENT_LIST_DIR}/../src/tt/bike_ground.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/tt/bike_rules.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/tt/motorcycle.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../src/tt/mod_bike.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/tt/bike_wheel.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/tt/bike_detail.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/tt/bike_physics.cpp"

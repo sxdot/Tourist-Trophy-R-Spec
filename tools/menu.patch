@@ -2709,3 +2709,29 @@
 +double movie_frame_rate(const std::string& root) { return root == "main_pal" || root == "tt_pal" ? 25.0 : 30000.0 / 1001.0; }
 
  std::string movie_stills_path(const std::string& root) { return "mpeg/" + (root.empty() ? std::string("preview") : root) + "/course.ipic"; }
+--- a/mod_car_lists.cpp
++++ b/mod_car_lists.cpp
+@@ -73,6 +73,23 @@
+     Database& d = n.db();
+     if (!d.db) return;
+     const db::ModCars& mods = d.db->mod_cars();
++    if (n.rt.config().tourist_trophy()) {
++        // A mod bike joins every list its donor is on: the makers', the engine sizes' and the types', which each name their
++        // bikes. Not the grids' lists of rivals.
++        if (!arcade) return;
++        for (const std::string& label : mods.labels()) {
++            const db::ModCarDef* def = mods.def(label);
++            std::vector<std::string> keys;
++            for (const auto& [name, v] : arcade->members) {
++                if (name.size() <= 8 || !name.ends_with("_carlist") || name.find("enemy") != std::string::npos || !v) continue;
++                const std::vector<Value>* items = v->value.items();
++                if (def && items && std::any_of(items->begin(), items->end(), [&](const Value& x) { return x.kind == Kind::String && x.as_string() == def->donor; }))
++                    keys.push_back(name.substr(0, name.size() - 8));
++            }
++            for (const std::string& key : keys) put_on(n, arcade, key, label);
++        }
++        return;
++    }
+     for (const std::string& label : mods.labels()) {
+         const db::ModCarDef* def = mods.def(label);
+         const ByteSpan row = d.car_row(label);

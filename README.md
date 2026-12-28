@@ -64,6 +64,7 @@ The Mac package may arrive separately.
 - **[Online battle](docs/ONLINE.md)** — Race with two to six riders over LAN, by direct address
   with a session code or from the [public list](docs/ONLINE.md#the-public-list). Add CPU riders, tune bikes and [download a mod course](docs/ONLINE.md#racing-on-a-mod-course)
   from the host. [Discord invitations](docs/ONLINE.md#discord-rich-presence) are optional.
+- **[Bike mods](docs/BIKE_MODS.md)** — Add new motorcycles with a text file and a glTF model.
 - **[Saves](docs/GAME.md#progress-and-recordings)** — Keep multiple riders, edit a practice copy or
   [suspend an offline race](docs/GAME.md#suspending-a-race) and resume it later.
 - **[Replays](docs/GAME.md#native-replays-and-ghosts)** — Watch a ride in Replay Theater, race a ghost,

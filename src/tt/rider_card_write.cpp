@@ -114,6 +114,11 @@ struct Writer {
         const auto* models=db.labels("GENERIC_CAR");
         check(models,"Missing TT motorcycle list.");
         auto id=[&](const string& label) {return models->id(label).value();};
+        // The PS2 game would not know a mod bike's code.
+        for(const auto& [label,colors]:after.garage)
+            check(!book.bikes.at(label).mod,"A PS2 memory card cannot hold mod bikes. Take "+label+" out of the garage first.");
+        for(const auto& label:after.favorite_bikes)
+            check(!book.bikes.at(label).mod,"A PS2 memory card cannot hold mod bikes. Take "+label+" off the favorites first.");
         if(before.arcade_unlocks!=after.arcade_unlocks) {
             constexpr size_t start=0x20c30,count=1024;
             std::set<u64> available;

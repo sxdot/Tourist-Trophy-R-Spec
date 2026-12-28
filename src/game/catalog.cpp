@@ -80,6 +80,8 @@ Catalog::Catalog(db::SpecDb& db, gt3r::Vfs& vfs)
         b.cc=events.bikes.at(b.label).cc;
         bikes.push_back(std::move(b));
     }
+    // Mod bikes last: the online lists leave them out and count on the disc's places.
+    std::stable_partition(bikes.begin(), bikes.end(), [&](const Bike& b) { return !events.bikes.at(b.label).mod; });
     if (bikes.empty()) throw FormatError("No TT bikes");
     read_courses(db, vfs);
 }

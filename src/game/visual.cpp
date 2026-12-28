@@ -1,4 +1,5 @@
 #include "game/visual.h"
+#include "tt/mod_bike.h"
 #include "tt/race_session.h"
 #include "game/catalog.h"
 #include "race/cinema_scene.h"
@@ -206,7 +207,10 @@ BikeVisual::BikeVisual(GpuContext& gpu,gt3r::Vfs& vfs,const Outfit& kit,ByteSpan
             const auto env=track->section(gt4r::course::kSlotEnv);
             wheel_time=gt3r::race::WheelEnv::parse(env).blur_time;
             const auto painted=gt4r::car::painted_file(car,colors,unsigned(std::max(0,paint)));
+            const auto own=mods::body(car);
             for(int i=0;i<2;++i) {
+                // A mod's own wheel has no turning pictures. It just turns.
+                if(own && own->has(i?mods::Piece::RearWheel:mods::Piece::FrontWheel))continue;
                 const auto images=WheelPictures::split(painted,i,data[Motorcycle::Front+i],
                                                        data[BikeDetail::FrontRim+i],frame_alpha);
                 auto& wheel=wheels[i];

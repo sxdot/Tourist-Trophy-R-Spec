@@ -161,7 +161,14 @@ string Progress::encode() const {
     for(auto id:displayed)d.set("displayed",pack(id),"1");
     for(size_t i=0;i<favorite_bikes.size();++i)d.set("favorite_bikes",pack(i),favorite_bikes[i]);
     for(size_t i=0;i<favorite_courses.size();++i)d.set("favorite_courses",pack(i),favorite_courses[i]);
-    for(const auto& [key,top]:course_times)for(size_t i=0;i<top.size();++i)
+    auto times=course_times;
+    for(const auto& [key,rows]:absent_times) {
+        auto& top=times[key];
+        top.insert(top.end(),rows.begin(),rows.end());
+        std::stable_sort(top.begin(),top.end(),[](const auto& a,const auto& b){return a.ms<b.ms;});
+        if(top.size()>10)top.resize(10);
+    }
+    for(const auto& [key,top]:times)for(size_t i=0;i<top.size();++i)
         d.set("course_times",key+"_"+pack(i),pack(top[i].ms,top[i].date,top[i].bike));
     for(const auto& [key,top]:rankings)for(size_t i=0;i<top.size();++i)
         d.set("ranks",key+"_"+pack(i),pack(top[i].ms,top[i].date,top[i].medal));
@@ -180,6 +187,7 @@ string Progress::encode() const {
         if(b.setups[1]!=Tune{})d.set("set_b",id,setup(b.setups[1]));
         if(b.setups[2]!=Tune{})d.set("set_c",id,setup(b.setups[2]));
     }
+    for(const auto& [section,key,value]:absent)if(!d.get(section,key))d.set(section,key,value);
     if(last_place)d.set("tt","last_place",pack(last_place));
     for(const auto& [id,r]:records) {
         d.set("results",id,pack(r.place,r.medal,r.best,r.lap,r.attempts));
@@ -252,14 +260,18 @@ Progress Progress::decode(const Events& book,std::string_view text) {
         require(t.medal>=0 && t.medal<=3 && t.ms>0 && (top.empty() || top.back().ms<=t.ms));
         top.push_back(t);
     }
-    for(const auto& [label,id]:book.course_ids)for(int i=0;i<10;++i) {
+    // A bike this copy lacks belongs to a mod that is off or removed.
+    const auto bike_label=[](const string& s) {
+        return !s.empty() && s.size()<=40 && s.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_")==string::npos;
+    };
+    for(const auto& [label,id]:book.course_ids)for(u32 i=0,last=0;i<10;++i) {
         auto rank=get(label+"_"+pack(i),"course_times");
         if(rank.empty())break;
         CourseTime t;
         unpack(rank,t.ms,t.date,t.bike);
-        auto& top=p.course_times[label];
-        require(t.ms>0 && t.ms<359999999 && (top.empty() || top.back().ms<=t.ms) && book.bikes.contains(t.bike));
-        top.push_back(std::move(t));
+        require(t.ms>0 && t.ms<359999999 && t.ms>=last && bike_label(t.bike));
+        last=t.ms;
+        (book.bikes.contains(t.bike)?p.course_times:p.absent_times)[label].push_back(std::move(t));
     }
     p.gear=outfit(d,"gear",book);
     if(!d.get("gear","height"))p.gear.height=p.height;
@@ -279,22 +291,32 @@ Progress Progress::decode(const Events& book,std::string_view text) {
     }
     if(!d.get("gear","riding_type"))p.gear.form.type=p.presets[p.style];
     std::set<int> places;
+    std::vector<Owned*> returned; // mod bikes: another may have taken the place meanwhile
     for(const auto& s:d.sections())for(const auto& [k,v]:s.entries) {
         if(s.name=="bikes") {
             const auto label=k.substr(0,k.find('@'));
-            require(book.bikes.contains(label));
+            require(bike_label(label));
+            const auto known=book.bikes.find(label);
+            const bool mod=known==book.bikes.end() || known->second.mod;
             int paint=0;
             Owned b;
             auto i=v.find(' '),j=v.find(' ',i+1),z=v.find(' ',j+1);
             require(z!=string::npos);
             unpack(v.substr(0,z),paint,b.favorite,b.km);
-            require(paint>=0 && paint<book.bikes.at(label).paints);
+            require(paint>=0 && (mod || paint<known->second.paints));
+            if(known==book.bikes.end() || paint>=known->second.paints) {
+                setup(v.substr(z+1));
+                p.absent.push_back({s.name,k,v});
+                for(const auto* section:{"garage_order","active_set","plates","set_b","set_c"})
+                    if(auto line=d.get(section,k))p.absent.push_back({section,k,*line});
+                continue;
+            }
             require(k==label || k==label+"@"+pack(paint));
             b.setups[0]=setup(v.substr(z+1));
             if(auto order=d.get("garage_order",k)) {
                 unpack(*order,b.place,b.ride_rank,b.acquired);
                 using State=gt4r::menu::GameState;
-                require(b.place>=0 && size_t(b.place)<State::kGarageSize && places.insert(b.place).second);
+                require(b.place>=0 && size_t(b.place)<State::kGarageSize && (mod || places.insert(b.place).second));
                 require(b.ride_rank>=0 && b.ride_rank<=0x3ff);
                 require(b.acquired>=State::kFirstDay && b.acquired-State::kFirstDay<=0xffffff);
             }
@@ -306,7 +328,9 @@ Progress Progress::decode(const Events& book,std::string_view text) {
             require(b.slot>=0 && b.slot<int(b.setups.size()));
             if(auto tune=d.get("set_b",k))b.setups[1]=setup(*tune);
             if(auto tune=d.get("set_c",k))b.setups[2]=setup(*tune);
-            require(p.garage[label].emplace(paint,b).second);
+            const auto added=p.garage[label].emplace(paint,b);
+            require(added.second);
+            if(mod && b.place>=0)returned.push_back(&added.first->second);
         }else if(s.name=="closet") {
             require(k.size()<=48);
             p.closet.insert(k);
@@ -321,8 +345,12 @@ Progress Progress::decode(const Events& book,std::string_view text) {
                 require(r.present>=0 && r.present<=15 && r.spot>=0 && r.spot<=15);
             }
         }else if(s.name=="arcade_unlocks") {
-            require(book.bikes.contains(k) && !book.arcade_start.contains(k) && v=="1");
-            p.arcade_unlocks.insert(k);
+            require(bike_label(k) && v=="1");
+            if(!book.bikes.contains(k))p.absent.push_back({s.name,k,v});
+            else if(!book.bikes.at(k).mod) {
+                require(!book.arcade_start.contains(k));
+                p.arcade_unlocks.insert(k);
+            }
         }else if(s.name=="displayed") {
             int id=0;
             unpack(k,id);
@@ -339,7 +367,23 @@ Progress Progress::decode(const Events& book,std::string_view text) {
             (number?p.numbers:p.received).insert(n);
         }
     }
-    if(!p.selected.empty()) {
+    for(auto* b:returned)if(!places.insert(b->place).second) {
+        b->place=0;
+        while(!places.insert(b->place).second)++b->place;
+    }
+    const auto riding=[&](const string& label,int paint) {
+        const auto lines=[&](const string& key) {
+            return std::any_of(p.absent.begin(),p.absent.end(),[&](const auto& row){return row[0]=="bikes" && row[1]==key;});
+        };
+        return lines(label) || lines(label+"@"+pack(paint));
+    };
+    int paint=0;
+    if(auto line=d.get("tt","paint"))unpack(*line,paint);
+    if(!p.selected.empty() && !p.owns(p.selected,paint) && riding(p.selected,paint)) {
+        // The bike ridden last left with its mod. Take the first other one.
+        p.selected=p.garage.empty()?string{}:p.garage.begin()->first;
+        if(!p.selected.empty())p.selected_paint=p.garage.at(p.selected).begin()->first;
+    } else if(!p.selected.empty()) {
         require(p.garage.contains(p.selected));
         if(auto paint=d.get("tt","paint"))unpack(*paint,p.selected_paint);
         else p.selected_paint=p.garage.at(p.selected).begin()->first;
@@ -380,6 +424,10 @@ Progress Progress::decode(const Events& book,std::string_view text) {
             const string color=get("paint"+pack(i),"series");
             if(!color.empty())unpack(color,paints.emplace_back());
         }
+        const bool missing=std::any_of(entries.begin(),entries.end(),[&](const string& label) {
+            return bike_label(label) && !book.bikes.contains(label);
+        });
+        if(missing)return p; // a series cannot go on without its bike
         p.enter(book,key,entries,std::move(paints));
         p.cup.points=points;
         if(const auto plates=get("plates","series");!plates.empty()) {

@@ -144,6 +144,11 @@ public:
     Result result(const std::string& key) const;
     void enter(const Events&,const std::string& series,const List& riders,std::vector<int> paints={});
     Award finish(const Events&,const Finish&,bool championship=false,Delivery delivery=Delivery::Immediate);
+    // What the file has of mod bikes that are not installed now: the
+    // lines of its sections and the lap times. Written back as read, so
+    // the bikes return with their mod.
+    std::vector<std::array<std::string,3>> absent;
+    std::map<std::string,std::vector<CourseTime>> absent_times;
     std::string encode() const;
     static Progress decode(const Events&,std::string_view text);
 };

@@ -1,0 +1,321 @@
+--- a/mod_cars.cpp
++++ b/mod_cars.cpp
+@@ -1,4 +1,5 @@
+ #include "gt4r/formats/db/mod_cars.h"
++#include "tt/mod_rig.h"
+ 
+ #include "gt4r/formats/db/car_export.h"
+ #include "gt4r/formats/db/car_parts.h"
+@@ -45,6 +46,11 @@
+ }
+ u32 get8(const Bytes& b, size_t o) { return o < b.size() ? b[o] : 0; }
+ 
++// Tourist Trophy's rows: GENERIC_CAR has the displacement at +0x0E and what follows two bytes later than Gran Turismo 4's;
++// CHASSIS starts with 20 floats of the bike's rig (tt/mod_rig.h), Gran Turismo 4's fields after them.
++constexpr size_t kCountry = 0x10, kMaker = 0x11, kBrand = 0x12, kCategory = 0x13, kFlags = 0x14;
++constexpr size_t kBody = 0x50, kChassisSize = 117;
++
+ // GENERIC_CAR +0x16: GT Auto changes no wing. The disc sets it car by car, not by category: without allow_wing it stays as it is.
+ void apply_wing_policy(Bytes& car, const ModCarDef& d) {
+     if (d.allow_wing) put8(car, 0x16, *d.allow_wing ? 0 : 1);
+@@ -145,7 +151,7 @@
+     return root;
+ }
+ 
+-std::string ModCarDef::folder() const { return mod_folder_of(file, "cars"); }
++std::string ModCarDef::folder() const { return mod_folder_of(file, "bikes"); }
+ 
+ std::string ModCarDef::model_path(bool menu, int time_of_day) const {
+     // The menus: menu, else file, else the race's; a race: its time of day's, else race, else file, else another time's, else
+@@ -242,7 +248,18 @@
+                 d.pokes.push_back({raw_table, size_t(*o), t, *n, raw_row});
+                 continue;
+             }
+-            if (sn == "car") {
++            if (sn == "rig") {
++                const size_t n = tt::mods::rig_values(key);
++                std::vector<float> values;
++                for (const std::string& w : words(v)) {
++                    const auto x = number(w);
++                    if (!x || std::fabs(*x) > 100) return fail("[rig] " + key + ": bad number '" + w + "'");
++                    values.push_back(float(*x));
++                }
++                if (n && values.size() != n) return fail("[rig] " + key + " takes " + std::to_string(n) + (n == 1 ? " number" : " numbers"));
++                if (n) d.rig[key] = std::move(values);
++                known = n != 0;
++            } else if (sn == "car" || sn == "bike") {
+                 if (key == "label") d.label = v;
+                 else if (key == "name") d.name = v;
+                 else if (key == "maker") d.maker = v;
+@@ -261,14 +278,14 @@
+                     else if (c == "tuning") d.category = 2;
+                     else if (c == "concept") d.category = 3;
+                     else if (c == "rally") warn("[car] category: this game has no rally category; the donor's is kept");
+-                    else return fail("[car] category is normal, racing, tuning or concept, not '" + v + "'");
++                    else return fail("[bike] category is normal, racing, tuning or concept, not '" + v + "'");
+                 } else if (key == "allow_wing") {
+                     d.allow_wing = yes(v);
+                 } else if (key == "fit_body") {
+                     d.fit_body = yes(v);
+                 } else if (key == "driver_side") {
+                     const std::string side = to_lower(v);
+-                    if (side != "left" && side != "right") return fail("[car] driver_side is left or right, not '" + v + "'");
++                    if (side != "left" && side != "right") return fail("[bike] driver_side is left or right, not '" + v + "'");
+                     d.car_driver_left = side == "left";
+                 } else known = false;
+             } else if (sn == "body") {
+@@ -304,6 +321,7 @@
+                 else if (key == "idle_rpm") set_f(d.idle_rpm);
+                 else if (key == "output_pct") set_u8(d.output_pct);
+                 else if (key == "sound_id") set_u16(d.sound_id);
++                else if (key == "cc") set_u16(d.cc);
+                 else if (key == "layout") d.layout_text = v;
+                 else if (key == "aspiration") d.aspiration_text = v;
+                 else if (key == "displacement") d.displacement_text = v;
+@@ -471,13 +489,17 @@
+                  (wheel == &d.wheel ? "the body car's wheels are kept" : "that axle wears [model] wheel, else the body car's"));
+             wheel->clear();
+         }
+-    if (!valid_label(d.label)) return fail("[car] label is 1 to 40 characters of a-z, 0-9 and _");
+-    if (d.name.empty()) return fail("[car] name is needed");
+-    if (d.donor.empty()) return fail("[car] donor is needed (a car of the disc its other parts are taken from)");
+-    if (d.donor == d.label) return fail("[car] the donor is another car");
++    if (const std::string wrong = tt::mods::rig_problem(d.rig); !wrong.empty()) return fail(wrong);
++    if (!d.model_file.empty() && !d.rig.count("pivot")) return fail("[rig] pivot is needed for a body of its own ([model] file)");
++    if (!d.body.empty()) return fail("[bike] model: a mod bike's body is its donor's or its own .glb ([model] file)");
++    if (d.gears.size() == 1 || d.gears.size() > 6) return fail("[drivetrain] gears: 2 to 6");
++    if (!valid_label(d.label)) return fail("[bike] label is 1 to 40 characters of a-z, 0-9 and _");
++    if (d.name.empty()) return fail("[bike] name is needed");
++    if (d.donor.empty()) return fail("[bike] donor is needed (a bike of the disc its other parts are taken from)");
++    if (d.donor == d.label) return fail("[bike] the donor is another car");
+     if (d.max_rpm && (*d.max_rpm < 1000 || *d.max_rpm > 25500)) return fail("[powertrain] max_rpm: 1000 to 25500");
+     if (d.front_weight_pct && (*d.front_weight_pct < 1 || *d.front_weight_pct > 99)) return fail("[body] front_weight_pct: 1 to 99");
+-    if (d.weight_kg && *d.weight_kg < 100) return fail("[body] weight_kg: at least 100");
++    if (d.weight_kg && *d.weight_kg < 40) return fail("[body] weight_kg: at least 40");
+     return d;
+ }
+ 
+@@ -508,7 +530,7 @@
+ static std::optional<gt3r::data::MakerIds> usual_of_brand(const Table* cars, int tuner) {
+     std::vector<gt3r::data::MakerIds> of;
+     for (size_t i = 0; cars && i < cars->size(); ++i)
+-        if (const ByteSpan r = cars->row_at(i); r.size() >= 0x18 && r[0x10] == u32(tuner)) of.push_back({r[0x0F], r[0x10], r[0x0E]});
++        if (const ByteSpan r = cars->row_at(i); r.size() >= 0x1B && r[kBrand] == u32(tuner)) of.push_back({r[kMaker], r[kBrand], r[kCountry]});
+     return gt3r::data::usual_ids(of);
+ }
+ 
+@@ -584,14 +606,14 @@
+     const Labels* car_labels = db.labels("GENERIC_CAR");
+     const Table* cars = db.table("GENERIC_CAR");
+     if (!car_labels || !cars) return fail("the disc's car table is not read");
+-    if (car_labels->id(d.label)) return fail("'" + d.label + "' is a car of the disc already");
++    if (car_labels->id(d.label)) return fail("'" + d.label + "' is a bike of the disc already");
+     const std::optional<u32> donor_id = car_labels->id(d.donor);
+     if (!donor_id && !d.records.empty()) return import(d, st);
+-    if (!donor_id) return fail("the donor '" + d.donor + "' is not a car of this disc");
++    if (!donor_id) return fail("the donor '" + d.donor + "' is not a bike of this disc");
+     const ByteSpan donor_row = cars->row(*donor_id);
+-    if (donor_row.size() < 0x18) return fail("the donor's car row is not read");
++    if (donor_row.size() < 0x1B) return fail("the donor's car row is not read");
+     std::optional<u32> body_id = donor_id;
+-    if (!d.body.empty() && !(body_id = car_labels->id(d.body))) return fail("[car] model '" + d.body + "' is not a car of this disc");
++    if (!d.body.empty() && !(body_id = car_labels->id(d.body))) return fail("[bike] model '" + d.body + "' is not a bike of this disc");
+     // Gran Turismo 4's program has no drive without an engine: its motors (the Priuses' hybrid box, the Insight's assist motor,
+     // the DN-X's motors) each work beside one, and a drive of our own would bring behavior the game does not have.
+     if (d.electric)
+@@ -625,7 +647,7 @@
+     }
+     if (!d.engine_fits_donor.empty()) {
+         const std::optional<u32> ef_id = id_of("GENERIC_CAR", d.engine_fits_donor);
+-        if (!ef_id) return fail("[car] engine_fits_donor '" + d.engine_fits_donor + "' is not a car of this disc");
++        if (!ef_id) return fail("[bike] engine_fits_donor '" + d.engine_fits_donor + "' is not a bike of this disc");
+         auto is_aspiration_table = [](u32 t) {
+             return t == u32(PartTable::NaTune) || t == u32(PartTable::TurbineKit) || t == u32(PartTable::Supercharger) || t == u32(PartTable::Intercooler);
+         };
+@@ -787,8 +809,9 @@
+     }
+ 
+     // ---- the body (CHASSIS) ----
+-    const u32 d_len = get16(*ch, 0x00), d_height = get16(*ch, 0x02), d_wb = get16(*ch, 0x04), d_weight = get16(*ch, 0x06);
+-    const u32 d_front = get8(*ch, 0x1C);
++    if (ch->size() != kChassisSize) return fail("the donor's chassis is not a motorcycle's");
++    const u32 d_len = get16(*ch, kBody), d_height = get16(*ch, kBody + 0x02), d_wb = get16(*ch, kBody + 0x04), d_weight = get16(*ch, kBody + 0x06);
++    const u32 d_front = get8(*ch, kBody + 0x1C);
+     const u32 weight = d.weight_kg.value_or(u16(d_weight)), len = d.length_mm.value_or(u16(d_len));
+     const u32 height = d.height_mm.value_or(u16(d_height)), wb = d.wheelbase_mm.value_or(u16(d_wb));
+     const u32 front = d.front_weight_pct.value_or(u8(d_front));
+@@ -810,28 +833,39 @@
+     const float width = d.width_mm ? float(*d.width_mm) : d_width;
+     each(PartTable::Chassis, [&](Clone& c) {
+         Bytes& b = c.bytes;
+-        const u32 old_weight = get16(b, 0x06);
+-        put16(b, 0x00, len), put16(b, 0x02, height), put16(b, 0x04, wb), put16(b, 0x06, weight);
+-        if (get16(b, 0x08) == d_len) put16(b, 0x08, len); // (the length, height and weight again)
+-        if (get16(b, 0x0A) == d_height) put16(b, 0x0A, height);
+-        if (get16(b, 0x0C) == old_weight) put16(b, 0x0C, weight);
+-        put8(b, 0x1C, front);
++        tt::mods::write_rig(
++            d.rig,
++            [&](size_t at) {
++                for (size_t i = 0; i < std::size(tt::mods::kChassisRig); ++i)
++                    if (tt::mods::kChassisRig[i] == at) return getf(b, 4 * i);
++                return 0.0f;
++            },
++            [&](size_t at, float v) {
++                for (size_t i = 0; i < std::size(tt::mods::kChassisRig); ++i)
++                    if (tt::mods::kChassisRig[i] == at) putf(b, 4 * i, v);
++            });
++        const u32 old_weight = get16(b, kBody + 0x06);
++        put16(b, kBody + 0x00, len), put16(b, kBody + 0x02, height), put16(b, kBody + 0x04, wb), put16(b, kBody + 0x06, weight);
++        if (get16(b, kBody + 0x08) == d_len) put16(b, kBody + 0x08, len); // (the length, height and weight again)
++        if (get16(b, kBody + 0x0A) == d_height) put16(b, kBody + 0x0A, height);
++        if (get16(b, kBody + 0x0C) == old_weight) put16(b, kBody + 0x0C, weight);
++        put8(b, kBody + 0x1C, front);
+         // The yaw inertia (x 100 kg m2) ~ m (L2 + W2), the donor's scaled; the center of gravity's height term by the height.
+         if (d_weight && d_len) {
+             const double was = double(d_len) * d_len + double(d_width) * d_width, now = double(len) * len + double(width) * width;
+-            put8(b, 0x1D, clamp8(get8(b, 0x1D) * double(weight) / d_weight * (was > 0 ? now / was : 1.0)));
++            put8(b, kBody + 0x1D, clamp8(get8(b, kBody + 0x1D) * double(weight) / d_weight * (was > 0 ? now / was : 1.0)));
+         }
+-        if (d_height) put8(b, 0x1E, clamp8(get8(b, 0x1E) * double(height) / d_height));
++        if (d_height) put8(b, kBody + 0x1E, clamp8(get8(b, kBody + 0x1E) * double(height) / d_height));
+         // The width across each axle's tires and how high a wheel's top reaches.
+         const std::optional<u16> track[2] = {d.front_track_mm, d.rear_track_mm};
+         for (int axle = 0; axle < 2; ++axle) {
+-            double across = double(get16(b, 0x12 + 2 * size_t(axle))) + width_delta[axle];
++            double across = double(get16(b, kBody + 0x12 + 2 * size_t(axle))) + width_delta[axle];
+             if (track[axle] && rm) {
+                 const double tread = get16(*rm, 0x02 + 2 * size_t(axle)) - 2.0 * s8(get8(*rm, 0x13 + size_t(axle)));
+                 across += double(*track[axle]) - tread;
+             }
+-            put16(b, 0x12 + 2 * size_t(axle), clamp16(across));
+-            put16(b, 0x16 + 2 * size_t(axle), clamp16(double(get16(b, 0x16 + 2 * size_t(axle))) + diameter_delta[axle]));
++            put16(b, kBody + 0x12 + 2 * size_t(axle), clamp16(across));
++            put16(b, kBody + 0x16 + 2 * size_t(axle), clamp16(double(get16(b, kBody + 0x16 + 2 * size_t(axle))) + diameter_delta[axle]));
+         }
+     });
+     // RACINGMODIFY: the treads (+0x02 / +0x04 mm; the track is the tread less twice the wheel offset at +0x13 / +0x14) and the
+@@ -1006,48 +1040,47 @@
+         return donor_set;
+     };
+ 
+-    // GENERIC_CAR (+0x00 its set, +0x08 price, +0x0C year, +0x0E country, +0x0F maker, +0x10 brand (the tuner table's), +0x11 category,
+-// +0x12 flags: bit 0 not for sale).
++    // GENERIC_CAR (+0x00 its set, +0x08 price, +0x0C year, +0x0E displacement, then kCountry, kMaker, kBrand (the tuner table's),
++    // kCategory and kFlags: bit 0 not for sale).
+     const u32 car_id = new_id(d.label, "GENERIC_CAR", 0);
+     Bytes car(donor_row.begin(), donor_row.end());
+     put32(car, 0, set_ids[0]);
+     if (d.price) put32(car, 0x08, *d.price);
+     if (d.year) put16(car, 0x0C, *d.year);
+-    if (d.category) put8(car, 0x11, (get8(car, 0x11) / 100) * 100 + *d.category);
+-    // GT Auto and the save editor both read this flag through isChangeWingDisabled.
+-    apply_wing_policy(car, d);
+-    put8(car, 0x12, d.for_sale ? get8(car, 0x12) & ~1u : get8(car, 0x12) | 1u);
++    if (d.category) put8(car, kCategory, (get8(car, kCategory) / 100) * 100 + *d.category);
++    put8(car, kFlags, d.for_sale ? get8(car, kFlags) & ~1u : get8(car, kFlags) | 1u);
++    if (d.cc) put16(car, 0x0E, *d.cc);
+     if (!d.maker.empty()) {
+         std::optional<int> number;
+         const std::string want = maker_match_key(d.maker);
+         for (const auto& [n, name] : makers)
+             if (maker_match_key(name) == want) number = n;
+         if (number) {
+-            put8(car, 0x0F, u32(*number));
++            put8(car, kMaker, u32(*number));
+             // The country of the maker's cars, and the brand (+0x10, the tuner: the dealers' and the pages' maker name) most of
+             // them have (Nissan's own, not Nismo's).
+             std::map<u32, int> brands;
+             bool country = false;
+             for (size_t i = 0; i < cars->size(); ++i)
+-                if (const ByteSpan r = cars->row_at(i); r.size() >= 0x18 && r[0x0F] == u32(*number)) {
+-                    if (!country) put8(car, 0x0E, r[0x0E]), country = true;
+-                    ++brands[r[0x10]];
++                if (const ByteSpan r = cars->row_at(i); r.size() >= 0x18 && r[kMaker] == u32(*number)) {
++                    if (!country) put8(car, kCountry, r[kCountry]), country = true;
++                    ++brands[r[kBrand]];
+                 }
+-            u32 brand = get8(car, 0x10);
++            u32 brand = get8(car, kBrand);
+             int most = 0;
+             for (const auto& [b, n] : brands)
+                 if (n > most) brand = b, most = n;
+-            put8(car, 0x10, brand);
++            put8(car, kBrand, brand);
+         } else if (const ModMakerDef* mm = db.mod_makers().named(d.maker)) {
+             // A mod's maker (mod_makers.h): its own numbers and country.
+-            put8(car, 0x0F, u32(mm->maker)), put8(car, 0x10, u32(mm->tuner));
+-            if (mm->country_number >= 0) put8(car, 0x0E, u32(mm->country_number));
++            put8(car, kMaker, u32(mm->maker)), put8(car, kBrand, u32(mm->tuner));
++            if (mm->country_number >= 0) put8(car, kCountry, u32(mm->country_number));
+         } else if (const std::optional<int> tuner = tuner_named(db.tuners(), d.maker)) {
+             // A tuner of the game (Nismo, TRD, Mugen...): its dealer's page sells the car (the lists are by the brand, +0x10);
+             // the maker and country are those most of the disc's cars of that brand have (Nismo's: Nissan, Japan).
+             if (const std::optional<gt3r::data::MakerIds> usual = usual_of_brand(cars, *tuner))
+-                put8(car, 0x0F, u32(usual->maker)), put8(car, 0x0E, u32(usual->country));
+-            put8(car, 0x10, u32(*tuner));
++                put8(car, kMaker, u32(usual->maker)), put8(car, kCountry, u32(usual->country));
++            put8(car, kBrand, u32(*tuner));
+         } else if (!makers.empty()) {
+             st.warnings.push_back(gt3r::data::not_a_maker_warning(d.maker));
+         }
+@@ -1069,7 +1102,7 @@
+     // VARIATION<language>, u32 42}).
+     const u32 group = new_id(d.label, "VARIATION", 0);
+     std::map<std::string, std::vector<u32>> paint_names; // [paints]' names in each VARIATION<language>'s pool
+-    const std::string group_label = label_of("VARIATIONamerican", body_group);
++    const std::string group_label = d.label + "_0"; // (the model is this label up to its last _: car/open/<label>)
+     for (const std::string& t : db.table_names()) {
+         if (t.rfind("CAR_NAME_", 0) == 0) {
+             const std::string lang = t.substr(9);
+@@ -1189,7 +1222,7 @@
+         st.error = m;
+         return false;
+     };
+-    if (d.records.find("..") != std::string::npos || d.records[0] == '/') return fail("[car] records: a file beside the car file");
++    if (d.records.find("..") != std::string::npos || d.records[0] == '/') return fail("[bike] records: a file beside the car file");
+     const std::string dir = d.file.substr(0, mod_file_name_at(d.file));
+     const std::optional<Bytes> file = gt3r::read_host_file(dir + d.records);
+     if (!file) return fail("the donor '" + d.donor + "' is not a car of this disc, and its records file " + d.records + " is not read");
+@@ -1421,7 +1454,7 @@
+         const size_t tab = line.find('\t');
+         if (tab == std::string_view::npos) continue;
+         const std::string mod(line.substr(0, tab)), file(line.substr(tab + 1));
+-        if (!mod_file_in(file, "cars")) continue; // (a maker's or an event's)
++        if (!mod_file_in(file, "bikes")) continue; // (a maker's or an event's)
+         if (before && std::any_of(before->statuses().begin(), before->statuses().end(), [&](const ModCarStatus& s) { return s.file == file; })) continue;
+         ModCarStatus st;
+         st.mod = mod, st.file = file;
+@@ -1661,9 +1694,10 @@
+     const std::string body = d->imported ? d->label : d->body.empty() ? d->donor : d->body; // (an imported car's own: files/piece/...)
+     const std::string stand_in = (pack ? "image/piece/" : "piece/") + folder + "/" + body + std::string(ext);
+     Picture out;
+-    if (folder == "car_mini") out.disc = stand_in, out.png = own(d->thumb);
++    if (folder == "car_mini" || folder == "bike_mini") out.disc = stand_in, out.png = own(d->thumb);
+     else if (folder == "car_pict") out.disc = stand_in, out.png = own(d->picture);
+-    else if (folder == "car_logo" || folder == "car_logo2") {
++    else if (folder == "car_logo" || folder == "car_logo2" || folder == "bike_logo") {
++        if (folder == "bike_logo" && !pack) out.disc = stand_in;
+         out.png = own(d->logo);
+         // Arcade Mode asks the page pack for "image/piece/car_logo2/<label>.png" without a disk fallback:
+         // point pack lookups at the mod's own label so pack_image can resolve VFS piece/car_logo2/<label>.img
+--- a/mod_cars.h
++++ b/mod_cars.h
+@@ -44,6 +44,8 @@
+     std::string mod, file;                       // the mod's id, the file's path (the loader's)
+     std::optional<u16> year;
+     std::optional<u32> price;
++    std::map<std::string, std::vector<float>> rig; // [rig]: a mod bike's joints and seats (tt/mod_rig.h)
++    std::optional<u16> cc;      // [powertrain] cc: GENERIC_CAR +0x0E of Tourist Trophy, the events' displacement classes
+     std::optional<u8> category; // GENERIC_CAR +0x11: 0 normal, 1 racing, 2 tuning, 3 concept
+     bool for_sale = true;       // [dealer] for_sale
+     bool list_new = true;       // [dealer] list: on the dealer's New cars page (`new`, `both`)
+@@ -109,7 +111,7 @@
+     std::vector<gt3r::GlbMaterialSettings> materials;
+     std::vector<std::pair<std::string, std::array<u8, 3>>> paints; // [paints] name = #RRGGBB, in order (a body of its own)
+     // The mod's folder (the one cars/ is in), with its slash: the files the car names are under it.
+-    std::string folder() const;
++    std::string folder() const; // (Tourist Trophy: bikes/)
+     // The body of its own for the menus (`menu`) or a race at a time of day (0 day, 1 evening, 2 night): its host path, "" none.
+     std::string model_path(bool menu, int time_of_day) const;
+     // A file the car names (relative to the mod folder): its host path, "" for none or one outside the mod.

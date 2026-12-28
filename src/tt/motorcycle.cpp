@@ -1,4 +1,5 @@
 #include "tt/motorcycle.h"
+#include "tt/mod_bike.h"
 #include "tt/bike_joints.h"
 #include "tt/bike_wheel.h"
 #include "base/ee_math.h"
@@ -209,6 +210,25 @@ Motorcycle Motorcycle::read(ByteSpan file, ByteSpan paint, unsigned color, int l
     m.stand = parked(m.rig, block);
     const auto painted = gt4r::car::painted_file(file, paint, color);
     const ByteSpan bytes = painted;
+    if(const auto own=mods::body(file)) {
+        // A mod's own body. Its parts are modeled where they rest, so
+        // take each one's rest pose off to move it like the disc's.
+        const auto rest=m.transforms();
+        constexpr std::pair<Part,mods::Piece> pieces[]={{Chassis,mods::Piece::Chassis},{Bars,mods::Piece::Bars},
+            {Slider,mods::Piece::Fork},{Arm,mods::Piece::Swingarm},{Front,mods::Piece::FrontWheel},{Rear,mods::Piece::RearWheel}};
+        for(const auto& [p,piece]:pieces) {
+            if(!own->has(piece))continue;
+            m.parts[p]=own->model(piece,color);
+            bake(m.parts[p],affine_inverse(rest[p]));
+            m.parts[p].compute_bounds();
+        }
+        for(unsigned axle=0;axle<2;++axle) {
+            const auto p=axle?Rear:Front;
+            if(own->has(axle?mods::Piece::RearWheel:mods::Piece::FrontWheel))m.tire_meshes[axle]=m.parts[p].meshes.size();
+            else m.parts[p]=wheel(bytes,car,axle,block,lod,frame_alpha,m.tire_meshes[axle]);
+        }
+        return m;
+    }
     ByteSpan set=bytes.subspan(car.body);
     Bytes numbered;
     int external=-1;

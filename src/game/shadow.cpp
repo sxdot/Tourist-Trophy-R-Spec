@@ -1,4 +1,6 @@
 #include "game/visual.h"
+#include "tt/mod_bike.h"
+#include "formats/course/course_model.h"
 #include "gt4r/formats/model/car_model.h"
 #include "gt4r/race/car_visual.h"
 #include "gt4r/race/picture_scale.h"
@@ -34,10 +36,20 @@ void BikeShadow::load(GpuContext& gpu,gt3r::ByteSpan car,const Motorcycle& bike,
         silhouette(m,rgb);
         shapes[index]=std::make_unique<GpuModel>(gpu,m);
     };
+    const auto own=mods::body(car);
+    if(own) {
+        // A mod's own silhouette, else all of its body as it rests.
+        auto shape=own->model(mods::Piece::Shadow,0);
+        if(shape.meshes.empty())
+            for(const auto piece:{mods::Piece::Chassis,mods::Piece::Bars,mods::Piece::Fork,mods::Piece::Swingarm})
+                gt3r::course::append_model(shape,own->model(piece,0));
+        shape.compute_bounds();
+        upload(0,std::move(shape));
+    }
     // Node 4 is the opaque TT silhouette. Node 1 is a much narrower
     // gradient on some models. Neither includes both moving wheels.
     const int count=gt4r::mdls::read_header(body).models;
-    if(count>1) {
+    if(!own && count>1) {
         gt3r::gtm1::Options opts;
         opts.node=count>4?4:1;
         opts.textures=false;
@@ -48,7 +60,8 @@ void BikeShadow::load(GpuContext& gpu,gt3r::ByteSpan car,const Motorcycle& bike,
         // Motorcycle::wheel appends the rim after the sized tire.
         const auto& wheel=bike.parts[axle?Motorcycle::Rear:Motorcycle::Front];
         if(wheel.meshes.empty())continue;
-        m.meshes.push_back(wheel.meshes.front());
+        if(own && own->has(axle?mods::Piece::RearWheel:mods::Piece::FrontWheel))m.meshes=wheel.meshes;
+        else m.meshes.push_back(wheel.meshes.front());
         m.compute_bounds();
         upload(axle+1,std::move(m));
     }

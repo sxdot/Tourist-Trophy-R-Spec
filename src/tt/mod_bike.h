@@ -1,0 +1,31 @@
+#pragma once
+
+#include "gt4r/formats/db/mod_cars.h"
+#include "scene/model.h"
+#include "vfs/vfs.h"
+
+// Mod bikes (docs/BIKE_MODS.md). The game reads a bike as one CAR4 file, so a mod
+// bike is its donor's file with the mod's rig and lamps written over it, followed by
+// the mod's own body: the .glb, the bike's INI and a footer. Every reader of CAR4
+// keeps working and the model readers look for the footer.
+namespace tt::mods {
+enum class Piece { Chassis, Bars, Fork, Swingarm, FrontWheel, RearWheel, Shadow, Count };
+
+// A mod bike's own body, inside the bytes it was read from.
+struct Body {
+    gt3r::ByteSpan glb;
+    gt4r::db::ModCarDef def;
+    unsigned pieces = 0; // those with a mesh, a bit each
+    bool has(Piece p) const { return pieces >> int(p) & 1; }
+    // One part in the bike's frame (from the swingarm's pivot, facing -z).
+    gt3r::scene::Model model(Piece, unsigned paint) const;
+};
+std::optional<Body> body(gt3r::ByteSpan file);
+
+// `donor` with the mod's own values, and `glb` (empty: the donor's body is kept).
+gt3r::Bytes compose(gt3r::ByteSpan donor, const std::string& ini, gt3r::ByteSpan glb);
+
+// The Vfs's recipes: the mod courses' (gt4r::course::mod_course_recipes) and the
+// bikes' at car/open/<label>, car/menu/<label> and car/lod/<label>.
+gt3r::Vfs::CourseRecipes recipes(const gt3r::Volume* disc, std::string language);
+} // namespace tt::mods

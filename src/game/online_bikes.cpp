@@ -19,6 +19,7 @@ OnlineBikes::OnlineBikes(App& app, const Catalog& db, const online::Lobby& lobby
       unit_(pad_options(app)->state()->power_unit()) {
     page_.set_allowed_only(app.config().get("online", "bike_filter").value_or("allowed") != "all");
     for (const auto& b : db_.bikes) {
+        if (db_.events.bikes.at(b.label).mod) continue; // the other riders may not have it
         auto& c = bikes_.emplace_back();
         c.model = b.model;
         c.label = b.label;
@@ -33,6 +34,7 @@ OnlineBikes::OnlineBikes(App& app, const Catalog& db, const online::Lobby& lobby
         for (const auto& slot : saves.list()) if (slot.active && slot.good) {
             const auto profile = saves.load(slot.file);
             for (const auto& [label, bikes] : profile.garage) for (const auto& [paint, owned] : bikes) {
+                if (db_.events.bikes.at(label).mod) continue;
                 try {
                     auto c = bikes_.at(db_.bike(label));
                     Choice b;
@@ -155,7 +157,7 @@ void OnlineBikes::open(const Choice& current, bool cpu) {
     cpu_ = cpu;
     int selected = int(db_.bike(current.model));
     if (current.garage)
-        for (int i = int(db_.bikes.size()); i < int(bikes_.size()); ++i)
+        for (int i = int(stock_.size()); i < int(bikes_.size()); ++i)
             if (bikes_[i].model == current.model && bikes_[i].paint == current.paint) selected = i;
     page_.open(*this, cpu ? stock_ : bikes_, selected, current.garage ? 0 : current.paint,
         [this](int i, int paint) { return lobby_.rules().problem(lobby_.build(choice(bikes_.at(i), paint))); },

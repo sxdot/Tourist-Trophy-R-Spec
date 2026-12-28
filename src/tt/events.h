@@ -20,6 +20,7 @@ struct Vehicle {
     std::string label, model;
     int cc=0, paints=1;
     bool racing=false, variable_plate=false, no_wear=false;
+    bool mod=false; // a mod's (tt/mod_bike.h): it may be gone the next time
 };
 struct Equipment {
     std::string model, name;

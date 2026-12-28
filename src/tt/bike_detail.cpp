@@ -1,4 +1,5 @@
 #include "tt/bike_detail.h"
+#include "tt/mod_bike.h"
 #include "formats/course/course_model.h"
 #include "gt4r/formats/model/car_model.h"
 #include "gt4r/formats/model/mdls.h"
@@ -112,8 +113,11 @@ int BikeDetail::level(F size,F limit,int forced,int count) {
 BikeDetail BikeDetail::read(gt3r::ByteSpan file) {
     const auto car=gt4r::car::CarFile::parse(file);
     BikeDetail out;
-    read_program(out,file.subspan(car.body),0,M::Chassis);
+    // A mod's own parts have one level each.
+    const auto own=mods::body(file);
+    if(!own)read_program(out,file.subspan(car.body),0,M::Chassis);
     for(int axle=0;axle<2;++axle) {
+        if(own && own->has(axle?mods::Piece::RearWheel:mods::Piece::FrontWheel))continue;
         read_program(out,file.subspan(car.tire[axle]),0,M::Front+axle);
         read_program(out,file.subspan(car.wheel),2*axle,FrontRim+axle);
     }

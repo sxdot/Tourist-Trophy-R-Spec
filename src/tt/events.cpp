@@ -133,7 +133,8 @@ Events::Events(db::SpecDb& db,const db::SpecDb::Reader& read)
     for(const auto& b:db.cars()) {
         const auto r=generic->row(b.id);
         if(r.size()<0x1b) throw FormatError("Short TT bike row");
-        bikes.emplace(b.label,Vehicle{b.label,b.model,rd16(r,0xe),std::max(1,int(b.paints)),r[0x13]%100==1,false,r[0x13]>=100});
+        bikes.emplace(b.label,Vehicle{b.label,b.model,rd16(r,0xe),std::max(1,int(b.paints)),r[0x13]%100==1,false,r[0x13]>=100,
+                                     db.mod_cars().def(b.label)!=nullptr});
     }
     const auto boot=arrays(contents("boot/"+release.zone+"_carlist.adc"));
     auto initial=[&](const string& array) {
@@ -147,6 +148,8 @@ Events::Events(db::SpecDb& db,const db::SpecDb::Reader& read)
         return labels;
     };
     arcade_start=initial("car_carlist");
+    // Nothing in the game awards a mod bike. Arcade Mode has it from the start.
+    for(const auto& [label,bike]:bikes)if(bike.mod)arcade_start.insert(label);
     starters=initial("garage_carlist");
     starter_gear=boot.at("equipments_carlist");
     // TTmode.isDeckenVariable excludes both special machines and

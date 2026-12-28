@@ -124,6 +124,7 @@ Lobby::Lobby(net::Session& session, gt4r::db::SpecDb& db, const game::Catalog& c
 BuiltBike Lobby::build(const BikeChoice& b) const {
     const auto& bike = catalog_.bikes.at(catalog_.bike(b.model));
     check(bike.model == b.model && b.paint >= 0 && b.paint < int(bike.paints), "Unknown bike or paint");
+    check(!catalog_.events.bikes.at(bike.label).mod, "Mod bikes cannot be ridden online");
     check(b.control >= 0 && b.control <= 2 && b.steering >= 0 && b.steering <= 2, "Unknown riding controls");
     const auto stock = stock_bike(db_, bike.label);
     const auto parts = tour::part_choices(db_, stock);
