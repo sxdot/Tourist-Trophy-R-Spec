@@ -77,6 +77,9 @@ int CarCatalog::place(const std::string& label, int pick) {
     return pick >= 0 && size_t(pick) < paints(label).size() ? pick : -1;
 }
 
+// The engine's car lobby asks for this. TT's own picker has BikeSide::stock.
+gt3r::PickerStats CarCatalog::stock(const std::string&) const { return {}; }
+
 namespace {
 class BikeSide final : public gt3r::PickerSide {
 public:
