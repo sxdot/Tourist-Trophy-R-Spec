@@ -5645,14 +5645,3 @@ diff --git a/lobby_side.cpp b/lobby_side.cpp
          // (a picture with nothing on it is none: the American disc's BMW logo)
          if (img && std::none_of(img->rgba.begin(), img->rgba.end(), [](u32 pixel) { return pixel >> 24; })) img.reset();
          if (img && img->width && img->height)
-diff --git a/menu_movies.h b/menu_movies.h
---- a/menu_movies.h
-+++ b/menu_movies.h
-@@ -8,6 +8,7 @@
- #include "gt4r/menu/faces_movie.h"
- #include "gt4r/menu/runtime.h"
- #include "video/movie_player.h"
-+#include "formats/tex1.h"
- 
- #include <SDL3/SDL_render.h>
- 

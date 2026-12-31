@@ -696,7 +696,7 @@ void skins(const gt3r::Volume& disc) {
             auto a = skin.pose(palette);
             const auto middle = std::chrono::steady_clock::now();
             auto b = a;
-            skin.show(palette, b);
+            skin.apply(palette, b);
             const auto end = std::chrono::steady_clock::now();
             exact += std::chrono::duration<double, std::milli>(middle - start).count();
             quick += std::chrono::duration<double, std::milli>(end - middle).count();
