@@ -38,13 +38,11 @@ void load_snapshot(Ee& ee, ByteSpan ram) {
 
 void load_program(Ee& ee, const char* path) {
     const auto file = File::open(path);
-    if (file && file->size() == imageSize) {
-        const auto image = file->read_at(0, imageSize);
-        verify_program(image);
-        ee.load_program(image, load, textEnd, 0, 0, gp);
-        return;
-    }
-    const auto ram = read_snapshot(path);
-    ee.load_program(ByteSpan(ram).subspan(load, imageSize), load, textEnd, 0, 0, gp);
+    const bool image = file && file->size() == imageSize;
+    if (!image && (!file || file->size() != Ee::kRamSize)) throw FormatError("Expected 32 MiB of raw EE RAM");
+    // A snapshot holds the program image at its load address.
+    const auto bytes = file->read_at(image ? 0 : load, imageSize);
+    verify_program(bytes);
+    ee.load_program(bytes, load, textEnd, 0, 0, gp);
 }
 } // namespace tt

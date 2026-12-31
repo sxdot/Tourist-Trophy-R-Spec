@@ -10,7 +10,6 @@ bool off_course(int m) { return (m>=2 && m<=4) || m==6; }
 F bumps(const Triple& point,Record table,int surface,bool loose,bool all_off,F blend) {
     // 311BA4. Zero height skips the wave. Layout 1 gets a fifth of
     // the response, then a loose wheel with a wheel on asphalt halves it.
-    if (surface<0 || surface>=24) return {};
     const F height=table(0x3574+4*surface);
     if (height==F{}) return {};
     F wave=gt4r::sim::rules::bump_wave(table.byte(0x364c+surface),point[0],point[2],

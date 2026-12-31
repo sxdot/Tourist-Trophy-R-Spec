@@ -1,5 +1,6 @@
 #pragma once
 #include "online/lobby.h"
+#include "tt/step_record.h"
 #include <deque>
 
 namespace tt::online {
@@ -33,6 +34,7 @@ public:
     u32 digest() const;
     int seconds_left() const;
 private:
+    friend struct RaceProbe; // tests/test_online.cpp
     // Only the first 16 bytes drive TT. The 16 button bytes are
     // four-wheel commands. No part of an in-memory object is sent.
     using Input = std::array<u8,16>;
@@ -53,6 +55,9 @@ private:
         tt::race::Session::Snapshot before;
         Frame frame;
         Outcome after;
+        std::unique_ptr<tt::motion::StepRecord> record;
+        // A step that took earlier results is never confirmed as it stands.
+        bool reused() const { return record && record->reused; }
     };
     net::Session& session_;
     const Round& round_;
@@ -63,6 +68,8 @@ private:
     double opened_, last_heard_, start_ = 0;
     u32 tick_ = 0, confirmed_ = 0, corrections_ = 0, first_finish_ = 0;
     bool go_ = false;
+    bool reuse_ = false; // corrections are frequent enough to keep step records
+    u8 missed_ = 0; // the last eight decisions, a set bit for each wrong guess
     u16 retired_ = 0;
     Outcome official_;
     Frame last_;
@@ -81,7 +88,8 @@ private:
     void send(const Input&);
     void reconcile();
     Frame forecast() const;
-    Outcome simulate(const Frame&);
+    void predict(const Frame&, std::unique_ptr<tt::motion::StepRecord>);
+    Outcome simulate(const Frame&, tt::motion::StepRecord* = nullptr);
     void confirm(const Frame&, const Outcome&, u32 checksum);
     void abort(std::string reason);
     static Input encode(Pad pad, bool manual);

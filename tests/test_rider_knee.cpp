@@ -66,9 +66,11 @@ void pieces() {
     check(near(tt::fall::knee_height({f(1), f(0.3f), f(2)}, {f(0), f(1), f(0)}, f(-0.1f)), 0.2), "plane distance");
     const V3 a = tt::fall::knee_local({f(1), f(2), f(3)}, {f(0.5f), f(1), f(1)}, {f(0), f(0), f(0)});
     check(near(a.x, 0.5) && near(a.y, 1) && near(a.z, 2), "unturned frame: knee - origin");
-    // The previous frame turned 90 degrees about y: world +z lies along its -x or +x.
+    // The previous frame turned 90 degrees about y: world +z lies along its -x.
     const V3 b = tt::fall::knee_local({f(0), f(0), f(1)}, {f(0), f(0), f(0)}, {f(0), f(kHalfPi), f(0)});
-    check(std::fabs(std::fabs(b.x.value()) - 1) < 1e-6 && std::fabs(b.z.value()) < 1e-6, "turned into the rider frame");
+    check(near(b.x, -1) && near(b.y, 0) && near(b.z, 0), "turned into the rider frame");
+    const V3 c = tt::fall::knee_local({f(0), f(0), f(1)}, {f(0), f(0), f(0)}, {f(0), f(-kHalfPi), f(0)});
+    check(near(c.x, 1) && near(c.y, 0) && near(c.z, 0), "turned the other way: +x");
 }
 
 void relax_from_placement() {
@@ -196,9 +198,11 @@ void limits_and_snap() {
     tt::fall::knee_step(s, c, dt);
     check(s.spread[0].bits == 0x3f800000 && s.velocity[0].bits == 0, "stopped at 1");
     check(s.spread[1].bits == 0 && s.velocity[1].bits == 0, "stopped at 0");
+    s.velocity[0] = f(1.5f);
+    s.velocity[1] = f(-2.5f);
     tt::fall::snap_knees(s, f(0.42f));
-    check(s.spread[0].bits == f(0.42f).bits && s.spread[1].bits == f(0.42f).bits && s.velocity[0].bits == 0,
-          "reset tick copies J+1E4 and leaves the velocities");
+    check(s.spread[0].bits == f(0.42f).bits && s.spread[1].bits == f(0.42f).bits, "reset tick copies J+1E4");
+    check(s.velocity[0].bits == f(1.5f).bits && s.velocity[1].bits == f(-2.5f).bits, "and leaves the velocities");
 }
 
 void settles() {

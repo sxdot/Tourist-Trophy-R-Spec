@@ -1,6 +1,7 @@
+diff --git a/pss.h b/pss.h
 --- a/pss.h
 +++ b/pss.h
-@@ -23,6 +23,7 @@
+@@ -23,6 +23,7 @@ namespace gt3r {
  struct PssPacket {
      u8 stream_id = 0;     // 0xE0..0xEF video, 0xC0..0xDF MPEG audio, 0xBD private 1
      u8 sub_id = 0;        // private stream 1: first payload byte (0xFF on GT3 audio)
@@ -8,9 +9,10 @@
      s64 pts = -1, dts = -1; // 90 kHz, -1 when absent
      u64 offset = 0;       // file offset of the packet start code
      const u8* data = nullptr; // payload (private stream 1: after the 4-byte sub-header)
+diff --git a/pss.cpp b/pss.cpp
 --- a/pss.cpp
 +++ b/pss.cpp
-@@ -103,6 +103,8 @@
+@@ -103,6 +103,8 @@ bool PssDemuxer::next(PssPacket& out) {
          if (id == kPrivateStream1) {
              if (end - body < std::ptrdiff_t(kAudioSubHeader)) continue;
              pkt.sub_id = body[0];

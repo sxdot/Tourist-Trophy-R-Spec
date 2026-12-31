@@ -15,7 +15,7 @@ class Title final:public RaceProjects {
 
     // Share Select's exact eligibility. In particular Triangle belongs to
     // the name keyboard and a nested confirmation must keep the whole tap.
-    bool menu_available() {
+    bool menu_available() const {
         if(!page_accepts_input() || runtime.open_pages().size()!=1 || !runtime.project())return false;
         const auto& page=runtime.open_pages().front()->name;
         const auto& project=runtime.project()->name();
@@ -25,9 +25,7 @@ class Title final:public RaceProjects {
     // An invitation can leave the title, never an active rider, a dialog,
     // a name being entered, or a save in progress.
     bool update_prompts() const override {
-        return !new_from_library && (!advertise || !advertise->active()) && page_accepts_input() &&
-               runtime.project() && runtime.project()->name()=="arcade" && runtime.open_pages().size()==1 &&
-               runtime.open_pages().front()->name=="TopRoot";
+        return !new_from_library && (!advertise || !advertise->active()) && menu_available();
     }
     bool key(menu::Key key)override {
         if(key!=menu::Key::Select || !menu_available())return false;
@@ -50,6 +48,16 @@ class Title final:public RaceProjects {
         // Prefer the unused bar beside the 4:3 picture. On narrower
         // screens reserve the upper corner, clear of the title choices.
         shortcut={left,std::max(4.f,y+3),w,app.touch_ui()?45.f:32.f};
+        // The player's menu pad can put L1 and Select in this corner.
+        const auto controls=app.touch_control_bounds();
+        for(bool moved=true;moved;) {
+            moved=false;
+            for(const auto& c:controls)
+                if(shortcut.x<c.x+c.w && c.x<shortcut.right() && shortcut.y<c.y+c.h && c.y<shortcut.bottom()) {
+                    shortcut.y=c.y+c.h+4;
+                    moved=true;
+                }
+        }
         ui.touch_first(shortcut);
         const auto face=gt3r::inset(shortcut,1,(shortcut.h-28)/2);
         ui.fill(face.x,face.y,face.w,face.h,{31,33,36,224});
@@ -59,6 +67,7 @@ class Title final:public RaceProjects {
 public:
     explicit Title(App& app,Entry entry=Entry::PowerOn)
         :RaceProjects(app),new_from_library(entry==Entry::NewRider) {
+        app.achievements.reset_progress();
         start("boot");
         runtime.update();
         if(entry==Entry::NewRider) {

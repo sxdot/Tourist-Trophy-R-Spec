@@ -45,7 +45,7 @@ struct Doll {
     // and the pending forces from the previous joint pulls stay with us.
     void advance(posture::Skeleton& skeleton,const Scene& scene);
     Planes ground_planes(const Scene& scene) const;
-    ContactHits integrate(const Scene& scene,const Planes& planes,walls::Detector& detector);
+    void integrate(const Scene& scene,const Planes& planes,walls::Detector& detector);
     void probes(walls::Detector& detector) const;
 private:
     F settling(const ContactHits& hits,bool detail);

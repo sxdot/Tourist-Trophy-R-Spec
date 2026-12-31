@@ -62,9 +62,14 @@ At the highest detail, the lookup misses every vertex in all five `rider/lod/xpd
 
 [The TT adapter](../src/tt/rider_skin.cpp) follows the draw's shape and packet indices back
 to the original skin block. It checks vertex order, blends each vertex with its own weights
-using GT4's `mdls::blend`, then reapplies the draw translation. The observed draws use only
-identity and translation. The placement of that translation after blending is a working
-assumption. The adapter rejects other transforms.
+in the order of GT4's `mdls::blend`, then reapplies the draw translation. The observed draws
+use only identity and translation. The placement of that translation after blending is a
+working assumption. The adapter rejects other transforms.
+
+The game blends these vertices with the host's floats rather than the PS2's. Only the
+renderer reads them. The simulation uses the rider's skeleton, which keeps the PS2
+arithmetic. In four seated poses on all 202 files with a skinned part, no vertex is more
+than 0.0007 mm from `mdls::blend`.
 
 | Detail level | Skinned parts checked | Parts with lookup misses | Missed vertices | Matched with different weights | Bound and moved by packet |
 |---|---:|---:|---:|---:|---:|

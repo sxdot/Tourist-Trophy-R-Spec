@@ -97,9 +97,13 @@ class ReleaseTests(unittest.TestCase):
             self.finish(partial)
 
     def test_playtest_and_incorrect_versions_refused(self):
-        for name in ("tt-rspec-0.1.0-android-playtest.apk", "tt-rspec-0.2.0-quest.apk"):
+        # A complete set except that one package is the wrong build or version.
+        for name, replaced in (("tt-rspec-0.1.0-android-playtest.apk", "tt-rspec-android.apk"),
+                               ("tt-rspec-0.2.0-quest.apk", "tt-rspec-quest.apk")):
             directory = self.root / name
             directory.mkdir()
+            for file in release.REQUIRED - {replaced}:
+                (directory / file.replace("tt-rspec-", "tt-rspec-0.1.0-")).write_text(file)
             (directory / name).write_text("wrong")
             with self.assertRaises(SystemExit):
                 release.prepare(directory, "v0.1.0", set())

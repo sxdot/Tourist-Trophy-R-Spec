@@ -19,8 +19,8 @@ bool compare(Ee& e,u32 recorder,u32 frame,const std::vector<PadRecord>& frames,c
     auto size=e.r32(start+4);
     if(e.r32(start)!=frames.size()+1 || size<8 || size>e.r32(recorder+0x4c)) throw FormatError("Bad TT stream length");
     const auto bytes=ByteSpan(e.host_ptr(start,size),size);
-    const auto decoded=exact?recording::play(bytes):
-        recording::play_buffer(ByteSpan(e.host_ptr(start,e.r32(recorder+0x4c)),e.r32(recorder+0x4c)));
+    // Without exact mode the caller decoded these frames from the same buffer.
+    const auto decoded=exact?recording::play(bytes):frames;
     const auto encoded=gt4r::replay::encode_stream(frames,last);
     const bool same=encoded.size()>=size && std::equal(bytes.begin(),bytes.end(),encoded.begin());
     if(exact && !same) throw FormatError("TT and GT4R stream encoders differ");

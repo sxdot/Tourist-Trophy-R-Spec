@@ -4,6 +4,8 @@ TTR_GAME_UI=1 and TTR_DISC enable the local network tests. Set TTR_RELAY to a
 built gt3r-relay for session codes. With an international build, TTR_DISC_EU
 and optionally TTR_DISC_JP exercise regional matching. All traffic is local.
 """
+import configparser
+import json
 import os
 from pathlib import Path
 import re
@@ -28,6 +30,16 @@ def free_port():
         return udp.getsockname()[1]
 
 
+def stop_process(proc):
+    if proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+
+
 @unittest.skipUnless(os.environ.get("TTR_GAME_UI") == "1" and DISC,
                      "set TTR_GAME_UI=1 and TTR_DISC for the native UI")
 class OnlineGameTest(unittest.TestCase):
@@ -42,25 +54,31 @@ class OnlineGameTest(unittest.TestCase):
         with (folder / "client.log").open("wb") as log:
             proc = subprocess.Popen(args, cwd=ROOT, env={**os.environ, **env},
                                     stdout=log, stderr=subprocess.STDOUT)
-
-        def stop():
-            if proc.poll() is None:
-                proc.terminate()
-                try:
-                    proc.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    proc.kill()
-                    proc.wait()
-        self.addCleanup(stop)
+        self.addCleanup(stop_process, proc)
         return proc, folder
 
-    def client(self, name, args, keys, end, *, disc=DISC, language="", address="", course="tt_tsukuba"):
+    def start_relay(self):
+        self.server = f"127.0.0.1:{self.port}"
+        relay = self.spawn(self.folder, [RELAY, "--port", str(self.port)])
+        self.wait_for(relay, "listening on UDP")
+
+    def client(self, name, args, keys, end, *, disc=DISC, language="", address="", course="tt_tsukuba",
+               source=False, reuse=False):
         folder = self.folder / name
-        folder.mkdir()
-        if course == "club_ring":
+        folder.mkdir(exist_ok=reuse)
+        if course == "club_ring" and not reuse:
             recipes = folder / "mods" / "club" / "courses"
             recipes.mkdir(parents=True)
-            (recipes / "club_ring.ini").write_text("[course]\nname = Club Ring\nbase = tt_tsukuba\n")
+            (recipes.parent / "club.png").write_bytes((ROOT / "packaging" / "icon.png").read_bytes())
+            (recipes / "club_ring.ini").write_text(
+                "[course]\nname = Club Ring\nbase = tt_tsukuba\n"
+                "[menu]\nshort_name = Club\ndescription.ES = Circuito del club.\nmap = club.png\n")
+            if source:
+                receipts = folder / "gamebanana" / "26838"
+                receipts.mkdir(parents=True)
+                (receipts / "42.json").write_text(json.dumps({
+                    "game": 26838, "source": "GameBanana", "submission": 42, "file": 99, "paths": {"club": "a" * 64}
+                }))
         selections = ("bike = ttsu0020\nopponents = 2\ncpu1 = ttho0035\ncpu2 = ttka0017\ncpu_ahead = 1"
                       if name == "Host" else "bike = ttya0030\ncontrols = 2\nsteering = 1")
         (folder / "config.ini").write_text(
@@ -133,8 +151,35 @@ class OnlineGameTest(unittest.TestCase):
         self.wait_for(guest, "installed course club_ring")
         installed = list((guest[1] / "mods").glob("dl-*/courses/club_ring.ini"))
         self.assertEqual(len(installed), 1)
-        self.assertIn("tt_tsukuba", installed[0].read_text())
+        recipe = configparser.ConfigParser(interpolation=None)
+        recipe.read(installed[0])
+        self.assertEqual(recipe["course"]["base"], "tt_tsukuba")
+        self.assertEqual(recipe["menu"]["short_name"], "Club")
+        self.assertEqual(recipe["menu"]["description.ES"], "Circuito del club.")
+        course_map = installed[0].parents[1] / recipe["menu"]["map"]
+        self.assertTrue(course_map.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"))
         self.assertEqual(self.finish(host, 0, 120, "club_ring")[1], self.finish(guest, 1, 120, "club_ring")[1])
+
+    def test_course_source_survives_rehosting(self):
+        host = self.client("Host", ["--host"], "wait3000", 3000, course="club_ring", source=True)
+        for name in ("Guest", "Next"):
+            self.wait_for(host, "hosting on UDP port")
+            # Back out of the source picker, reopen it and choose Host. No network catalog access.
+            guest = self.client(name, ["--screen", "online"],
+                                "wait35,down,down,down,cross,enter,wait100,cross,wait10,circle,wait10,cross,wait10,cross,wait110",
+                                330, address=f"127.0.0.1:{self.port}")
+            self.wait_for(guest, "installed course club_ring")
+            self.assertEqual(guest[0].wait(timeout=30), 0)
+            stop_process(host[0])
+            receipts = list((guest[1] / "gamebanana" / "26838" / "multiplayer").glob("dl-*.json"))
+            self.assertEqual(len(receipts), 1)
+            record = json.loads(receipts[0].read_text())
+            self.assertEqual((record["submission"], record["file"]), (42, 99))
+            self.assertEqual(record["installed"], record["package"])
+            self.assertEqual(receipts[0].stem, "dl-" + record["package"][:12])
+            if name == "Guest":
+                self.port = free_port()
+                host = self.client(name, ["--host"], "wait3000", 3000, course="club_ring", reuse=True)
 
     @unittest.skipUnless(EU_DISC, "set TTR_DISC_EU with an international build")
     def test_release_groups(self):
@@ -188,9 +233,7 @@ class OnlineGameTest(unittest.TestCase):
 
     @unittest.skipUnless(RELAY, "set TTR_RELAY to the gt3r-relay executable")
     def test_join_link(self):
-        self.server = f"127.0.0.1:{self.port}"
-        relay = self.spawn(self.folder, [RELAY, "--port", str(self.port)])
-        self.wait_for(relay, "listening on UDP")
+        self.start_relay()
         host = self.client("Host", ["--host"], "wait1200", 1200)
         code = self.wait_for(host, r"Session code: ([0-9A-Z-]+)")[1]
         url = f"ttr://join/{code}?server=127.0.0.1%3A{self.port}"
@@ -199,9 +242,7 @@ class OnlineGameTest(unittest.TestCase):
 
     @unittest.skipUnless(RELAY, "set TTR_RELAY to the gt3r-relay executable")
     def test_running_join_link(self):
-        self.server = f"127.0.0.1:{self.port}"
-        relay = self.spawn(self.folder, [RELAY, "--port", str(self.port)])
-        self.wait_for(relay, "listening on UDP")
+        self.start_relay()
         host = self.client("Host", ["--host"], "wait3600", 3600)
         code = self.wait_for(host, r"Session code: ([0-9A-Z-]+)")[1]
         url = f"ttr://join/{code}?server={self.server}"
@@ -219,9 +260,7 @@ class OnlineGameTest(unittest.TestCase):
 
     @unittest.skipUnless(RELAY, "set TTR_RELAY to the gt3r-relay executable")
     def test_copy_invite(self):
-        self.server = f"127.0.0.1:{self.port}"
-        relay = self.spawn(self.folder, [RELAY, "--port", str(self.port)])
-        self.wait_for(relay, "listening on UDP")
+        self.start_relay()
         # Scripted clients trace the clipboard request without modifying it.
         copy = "wait180,select,wait20,circle,wait1100"
         host = self.client("Host", ["--host"], copy, 2400)
@@ -243,9 +282,7 @@ class OnlineGameTest(unittest.TestCase):
 
     @unittest.skipUnless(RELAY, "set TTR_RELAY to the gt3r-relay executable")
     def test_session_code(self):
-        self.server = f"127.0.0.1:{self.port}"
-        relay = self.spawn(self.folder, [RELAY, "--port", str(self.port)])
-        self.wait_for(relay, "listening on UDP")
+        self.start_relay()
         host = self.client("Host", ["--host"],
                            "waitready,wait20,start,cross,wait350,start,select,up,cross,wait10,left,cross,wait110,quit",
                            2400)

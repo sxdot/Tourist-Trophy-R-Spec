@@ -139,7 +139,6 @@ class Tsukuba(unittest.TestCase):
                         self.assertGreaterEqual(row["samples"], 9700)
                         if row["slot"] != 0:
                             self.assertEqual(len(row["observed_crossings"]), 2)
-                            self.assertEqual(len(row["simulated_crossings"]), 2)
                             expected = ([4142, 8673], [4287, 8806], [4368, 8852])
                             self.assertEqual(row["simulated_crossings"], expected[row["slot"] - 1])
                             difference = row["observed_lap_steps"][0] - row["simulated_lap_steps"][0]

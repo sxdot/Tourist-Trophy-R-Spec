@@ -18,9 +18,6 @@ constexpr F kHalf = F::raw(0x3f000000);
 constexpr F kSmall = F::raw(0x3a83126e);       // 0.001
 constexpr F k10kmh = F::raw(0x4031c71c);       // 2.7777777
 constexpr F k5kmh = F::raw(0x3fb1c71c);        // 1.3888888
-
-V3 scaled(V3 v, F s) { return {v.x * s, v.y * s, v.z * s}; }
-
 } // namespace
 
 void construct(std::array<Body, nodes.size()>& body, Head& head) {
@@ -42,7 +39,6 @@ LaunchState reset(std::array<Body, nodes.size()>& body, Head& head, V3 velocity,
         b.angular_acceleration = {};
         b.torque = {};
         state.segment_tag[i] = -1;
-        state.segment_flag[i] = 0;
     }
     head.clear();
     return state;
@@ -80,23 +76,23 @@ LaunchMotion launch_motion(const LaunchInput& in, const WallQuery& wall) {
     const F n_sq = ((n.x * n.x) + kZero) + (n.z * n.z);
     V3 offset{};
     if (kSmall <= n_sq) {
-        n = scaled(n, ee::rsqrt(kOne, n_sq));
+        n = n * ee::rsqrt(kOne, n_sq);
         const F vx = in.velocity.x, vz = in.velocity.z;
         const F v_sq = ((vz * vz) + kZero) + (vx * vx);
         if (!(kSmall <= v_sq)) {
-            offset = scaled(n, k10kmh);
+            offset = n * k10kmh;
         } else {
             // The stored horizontal vector is (vz, 0, vx).
             const auto r = ee::rsqrt(kOne, v_sq);
             V3 w{vz * r, kZero * r, vx * r};
             const F along = (n.x * w.z) + (n.z * w.x);
             if (along < F::raw(0x3f400000)) {
-                offset = scaled(n, k10kmh);
+                offset = n * k10kmh;
             } else {
                 thrown = true;
                 if (in.angles.z < kZero) w.x = -w.x;
                 else w.z = -w.z;
-                offset = scaled(w, k5kmh);
+                offset = w * k5kmh;
             }
         }
     }
@@ -111,7 +107,7 @@ LaunchMotion launch_motion(const LaunchInput& in, const WallQuery& wall) {
         const auto s = in.spin;
         const F s_sq = ((s.x * s.x) + (s.y * s.y)) + (s.z * s.z);
         if (F::raw(0x41db5312) < s_sq)
-            out.record_spin = scaled(scaled(s, ee::rsqrt(kOne, s_sq)), F::raw(0x40a78d35));
+            out.record_spin = (s * ee::rsqrt(kOne, s_sq)) * F::raw(0x40a78d35);
         if (rolled && ee::abs(in.angles.x) < F::raw(0x3f060a90)) {
             const auto reach = rotate(q, {kZero, F::raw(0x41000000), kZero});
             const WallProbe probe{in.origin.x, in.origin.z,
@@ -147,9 +143,9 @@ LaunchMotion launch_motion(const LaunchInput& in, const WallQuery& wall) {
         const F b_sq = ((b.x * b.x) + kZero) + (b.z * b.z);
         if (kSmall < b_sq) {
             out.boost = true;
-            out.boost_legs = scaled(scaled(b, ee::rsqrt(kOne, b_sq)), k10kmh);
-            out.boost_spine = scaled(out.boost_legs, kHalf);
-            out.boost_upper = scaled(out.boost_legs, F::raw(0x3d4ccccc));
+            out.boost_legs = (b * ee::rsqrt(kOne, b_sq)) * k10kmh;
+            out.boost_spine = out.boost_legs * kHalf;
+            out.boost_upper = out.boost_legs * F::raw(0x3d4ccccc);
         }
     }
     return out;

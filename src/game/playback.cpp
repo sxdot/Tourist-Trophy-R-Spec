@@ -161,7 +161,10 @@ void ReplayShots::look_around(App& app,bool preview,bool allow_speed) {
         if(view.style()==Style::Dive)muted=false;
     }
     if(changes.director)requested_cut=true;
-    if(changes.style || changes.view || changes.select_car || changes.director)tv.reset();
+    if(changes.style || changes.view || changes.select_car || changes.director) {
+        manual_camera=true;
+        tv.reset();
+    }
     if(preview && trace_ui() && (changes.style || changes.view || changes.select_car))
         LOG_INFO("TT preview view=%d target=%d dive=%d",view.ride_on()?view.mount():-1,subject,int(view.style()==Style::Dive));
 }

@@ -101,15 +101,14 @@ class UnpackTest(unittest.TestCase):
             self.assertFalse(out_dir.exists())
 
             # Unpack a mix of packed files (rtext/, car/open/ttap0001*, specdb CHASSIS) and raw files (cameras/).
-            res = run(
+            subset = (
                 TT, out_dir,
                 "--filter", "rtext/",
                 "--filter", "cameras/",
                 "--filter", "car/open/ttap0001",
                 "--filter", "specdb/TT_US2630/CHASSIS.dbt",
-                "--keep-timestamps",
-                "-j", "4",
             )
+            res = run(*subset, "--keep-timestamps", "-j", "4")
             self.assertEqual(res.returncode, 0, res.stderr)
             stats = parse_kv(res.stdout)
             self.assertEqual(int(stats["unpacked"]), 12)
@@ -122,14 +121,7 @@ class UnpackTest(unittest.TestCase):
             self.assertEqual((out_dir / "cameras/attach.cam").read_bytes()[:4], b"GTRC")
 
             # Re-running with --skip-existing should skip all 12 files.
-            again = run(
-                TT, out_dir,
-                "--filter", "rtext/",
-                "--filter", "cameras/",
-                "--filter", "car/open/ttap0001",
-                "--filter", "specdb/TT_US2630/CHASSIS.dbt",
-                "--skip-existing",
-            )
+            again = run(*subset, "--skip-existing")
             self.assertEqual(again.returncode, 0, again.stderr)
             stats2 = parse_kv(again.stdout)
             self.assertEqual(int(stats2["unpacked"]), 0)
@@ -139,7 +131,9 @@ class UnpackTest(unittest.TestCase):
     def test_program_extract(self):
         with tempfile.TemporaryDirectory() as folder:
             out_bin = Path(folder) / "program.bin"
-            dry = run("--program", "--dry-run", TT)
+            pathless = run("--program", "--dry-run", TT)
+            self.assertEqual(pathless.returncode, 0, pathless.stderr)
+            dry = run("--program", "--dry-run", TT, out_bin)
             self.assertEqual(dry.returncode, 0, dry.stderr)
             dkv = parse_kv(dry.stdout)
             self.assertEqual(dkv["load_address"], "0x00100000")

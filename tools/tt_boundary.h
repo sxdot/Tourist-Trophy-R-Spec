@@ -1,5 +1,5 @@
 #pragma once
-#include "assets.h"
+#include "tt/assets.h"
 #include "tt_race.h"
 #include "tt/ride_log.h"
 #include "tt/race_session.h"
@@ -25,6 +25,19 @@ struct Boundary {
                  <<" native=0x"<<actual<<" original=0x"<<expected<<std::dec<<'\n';
     }
 };
+
+// The chase camera fields cleared as after 3228D0, leaving the original
+// steering gains and RNG pointer.
+template<class Op> void camera_fields(Op op) {
+    for(u32 i=0x194;i<=0x25c;i+=4)
+        if((i<0x1a0 || i>=0x1b8) && i!=0x1c8)op(i);
+    op(0x29c);
+    op(0x2a0);
+}
+void clear_camera(Ee&,u32 camera);
+// Select display p's camera and compare the vertical scale of the matrix
+// before the viewport transform (2D1810..2D1840), read into destination.
+void check_projection(Boundary&,const string& name,u32 manager,u32 p,u32 destination,u32 expected);
 
 int race_level(Boundary&,gt3r::Volume&);
 int race_music(Boundary&,gt3r::Volume&);

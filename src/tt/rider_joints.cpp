@@ -36,7 +36,7 @@ void bend(Body& body, V3 axis, F angle, V3 spin, F stiffness, F damping) {
     add_to(body.angular_acceleration, spring - rate);
 }
 
-// The same local vector turned by each spine segment's orientation.
+// One local vector per spine segment, each turned by that segment's orientation.
 void spine_kick(std::array<Body, nodes.size()>& body, V3 v0, V3 v1, V3 v2) {
     add_to(body[0].angular_acceleration, rotate(body[0].rotation, v0));
     add_to(body[1].angular_acceleration, rotate(body[1].rotation, v1));
@@ -77,7 +77,7 @@ void constrain_joints(std::array<Body, nodes.size()>& body, JointState& state,
     hinge(body[7], body[9], true, {});       // left knee
     hinge(body[8], body[10], true, {});      // right knee
 
-    // Spine: pelvis → middle spine → shoulder plate. All twelve axes are
+    // Spine: pelvis → middle spine → shoulder plate. All nine axes are
     // taken before any acceleration changes.
     const auto& q0 = body[0].rotation;
     const auto& q1 = body[1].rotation;

@@ -197,7 +197,7 @@ void bike_axes() {
     in.reset = true; // keep the bounce as set
     in.bike_rotation = about_y(f(kHalfPi));
     const SeatShiftResult r = tt::fall::seat_shift(s, in);
-    check(std::fabs(r.bounce_local.x.value()) < 1e-6 && std::fabs(std::fabs(r.bounce_local.z.value()) - 0.04) < 1e-6,
+    check(std::fabs(r.bounce_local.x.value()) < 1e-6 && std::fabs(r.bounce_local.z.value() - 0.04) < 1e-6,
           "rotated into bike axes");
     check(near(r.seat.z, r.bounce_local.z.value(), 1e-7), "lands on R+D4");
     s.bounce = {f(0.09f), f(0.09f), f(0)};

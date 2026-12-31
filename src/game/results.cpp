@@ -28,8 +28,10 @@ Results::Results(App& app,RaceHud& display,const tt::race::Session& race,const R
         // ResultChampionship::vf2 calls ResultArcade::vf2. Unfinished
         // opponents remain on the same live board in both modes.
         before=ride.series_points;
+        points_by_place=ride.points_by_place;
         first_round=championship && std::all_of(before.begin(),before.end(),[](int v){return v==0;});
-        board.begin(bikes.size(),0,{hud.word("WordOfLap"),hud.word("WordOfLaps"),hud.word("Running")});
+        board.begin(bikes.size(),0,{hud.word("WordOfLap"),hud.word("WordOfLaps"),hud.word("Running")},
+                    ride.event_minutes>0);
         follow(race,bikes);
         if(bikes.size()>kResultRows) {
             table=true;
@@ -51,7 +53,7 @@ void Results::follow(const tt::race::Session& race,const std::vector<const Bike*
     for(size_t i=0;i<rows.size();++i) {
         if(!board.take_changed(i))continue;
         const auto& r=board.rows()[i];
-        const int total=championship?before.at(r.car)+tour::Championship::points_for(int(i)+1):0;
+        const int total=championship?before.at(r.car)+tour::Championship::points_for(int(i)+1,points_by_place):0;
         rows[i]={r.car,int(i)+1,total,true,bikes.at(r.car)->short_name,r.time};
     }
 }
@@ -106,7 +108,7 @@ Results::V Results::call(string op,const std::vector<V>& args) {
             for(size_t i=0;i<rows.size();++i) {
                 const auto& row=displayed(i);
                 LOG_INFO("TT series points phase=%d row=%d slot=%d before=%d add=%d total=%d",phase,int(i),
-                         row.bike,before.at(row.bike),tour::Championship::points_for(row.place),row.points);
+                         row.bike,before.at(row.bike),tour::Championship::points_for(row.place,points_by_place),row.points);
             }
         }
         if(op=="GETPOINT") {
@@ -116,7 +118,7 @@ Results::V Results::call(string op,const std::vector<V>& args) {
             // rewrites only +378 (CB_GETTIME), leaving +398 in add order.
             if(!phase)return V::string({});
             return V::string(phase>=2?points(rows[previous_order[i]].points,false):
-                points(tour::Championship::points_for(i+1),true));
+                points(tour::Championship::points_for(i+1,points_by_place),true));
         }
     }
     const int i=args.empty()?-1:int(args.front().to_number());
@@ -132,7 +134,7 @@ Results::V Results::call(string op,const std::vector<V>& args) {
         if(!row)return V::string({});
         if(phase==3)return V::string(points(row->points,false));
         if(phase==2)return V::string(std::to_string(before.at(row->bike))+" +"+
-            points(tour::Championship::points_for(row->place),false));
+            points(tour::Championship::points_for(row->place,points_by_place),false));
         return V::string(row->time);
     }
     if(op=="CB_ENABLEEXIT")return V::number(1);
@@ -161,7 +163,6 @@ std::string Results::step(double dt) {
 
 void Results::load_trophy() {
     const int kind=page::LicenseTrophy::kind_for(test.grade);
-    if(kind<=0)return;
     auto data=required(*host.vfs(),challenge?"race/trophy_ttc.mdl":"race/trophy_tt.mdl");
     gt3r::gtm1::Options o;
     o.program_alpha_test=true;
@@ -172,11 +173,34 @@ void Results::load_trophy() {
     movement.start(kind);
 }
 
+SDL_FRect Results::test_view(Ui& ui)const {
+    const SDL_FRect full{0,0,ui.width(),ui.height()};
+    if(!player || test.grade<3)return full;
+    // The failure movie animates its live "screen" from full size to
+    // the left of the verdict. Use this frame's track, including its box.
+    gt4r::game_area::set_width(ui.width());
+    const auto page=RaceHud::canvas();
+    for(const auto& d:player->draw_list()) {
+        if(!d.box || (d.external!="screen" && d.external!="_EXT"))continue;
+        const float sx=page.w/640.f,sy=page.h/480.f;
+        const auto& box=*d.box;
+        const float w=sx*d.m[0]*(box.x1-box.x0),h=sy*d.m[3]*(box.y1-box.y0);
+        if(w<=0 || h<=0)continue;
+        ui.fill(0,0,full.w,full.h,{0,0,0,255});
+        return {page.x+sx*(d.m[4]+d.m[0]*box.x0),page.y+sy*(d.m[5]+d.m[3]*box.y0),w,h};
+    }
+    return full;
+}
+
 void Results::models(Ui& ui,std::span<const RaceHud::MovieExternal> ext,
                      const std::vector<std::unique_ptr<BikeVisual>>& bikes,render::DrawOptions options) {
     using namespace render;
     if(!host.gpu())return;
-    if(!view)view=std::make_unique<View3D>(*host.gpu());
+    auto view=[&](size_t slot)->View3D& {
+        auto& target=views.at(slot);
+        if(!target)target=std::make_unique<View3D>(*host.gpu());
+        return *target;
+    };
     options.fog=options.frustum_cull=false;
     for(float& c:options.clear)c=0;
     const auto page=RaceHud::canvas();
@@ -186,7 +210,6 @@ void Results::models(Ui& ui,std::span<const RaceHud::MovieExternal> ext,
         options.composite_alpha=std::clamp(box.opacity,0.f,1.f);
         if(box.name=="TropyPanel" && is_test() && test.grade<3) {
             if(!trophy)load_trophy();
-            if(!trophy)continue;
             ItemLights light{};
             light.count=1;
             for(int j=0;j<3;++j)light.ambient[j]=.3f,light.diffuse[0][j]=light.specular[0][j]=.5f;
@@ -195,22 +218,23 @@ void Results::models(Ui& ui,std::span<const RaceHud::MovieExternal> ext,
             item[0].lights=&light;
             item[0].sphere_map=true;
             options.composite_alpha*=std::clamp(movement.fade.value,0.f,1.f);
-            view->draw(ui.renderer(),page,Mat4::identity(),gt4r::race::LicenseTrophy::projection(),{},item,options);
+            view(0).draw(ui.renderer(),page,Mat4::identity(),gt4r::race::LicenseTrophy::projection(),{},item,options);
             continue;
         }
         if(!box.name.starts_with("_EXT_CARICON"))continue;
         int i=0;
         std::from_chars(box.name.data()+12,box.name.data()+box.name.size(),i);
         if(i<1 || size_t(i)>rows.size())continue;
-        const auto& visual=*bikes.at(displayed(i-1).bike);
+        const auto slot=displayed(i-1).bike;
+        const auto& visual=*bikes.at(slot);
         const auto parts=visual.model.transforms();
         Items item;
-        for(int part=0;part<Motorcycle::Brake;++part)if(visual.pieces[part])
-            item.push_back({visual.pieces[part].get(),parts[part],-2});
+        for(int part=0;part<BikeDetail::Count;++part)if(part!=Motorcycle::Brake && visual.pieces[part])
+            item.push_back({visual.pieces[part].get(),parts[BikeDetail::parent(part)],0});
         const float h=std::clamp(box.h,26.f,36.f);
         const SDL_FRect rect{page.x+k*(box.x-h),page.y+k*(box.y-.5f*h),2*k*h,k*h};
         const Vec3 eye{5,.66f,-.25f};
-        view->draw(ui.renderer(),rect,look_at(eye,{0,0,0},{0,1,0}),perspective(.285f,2,.1f,36),eye,item,options);
+        view(slot).draw(ui.renderer(),rect,look_at(eye,{0,0,0},{0,1,0}),perspective(.285f,2,.1f,36),eye,item,options);
     }
 }
 

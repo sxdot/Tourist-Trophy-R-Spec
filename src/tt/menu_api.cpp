@@ -48,8 +48,11 @@ Menu::Kit Menu::equipment(const Gear& gear)const {
     }
     return k;
 }
-Gear Menu::outfit(const Kit& k)const {
-    return Gear::from_items(book,k);
+Gear Menu::outfit(const Kit& k,const Style& style)const {
+    auto out=Gear::from_items(book,k);
+    out.form=form(style);
+    out.height=style.height;
+    return out;
 }
 Value Menu::rider(const Rider& kit)const {
     auto o=std::make_shared<Object>("MRider");
@@ -77,10 +80,7 @@ Menu::Rider Menu::read_rider(const Value& v){
     return result;
 }
 Gear Menu::gear(size_t i) const {
-    auto out=outfit(grid.at(i).items);
-    out.form=form(riding.at(i));
-    out.height=riding.at(i).height;
-    return out;
+    return outfit(grid.at(i).items,riding.at(i));
 }
 // 10C6F8. Resolve the script's rider against the actual vehicle after
 // grid selection. Only the copy going into the race changes. In particular
@@ -92,17 +92,11 @@ Gear Menu::race_gear(size_t index,const string& bike,const std::function<u32()>&
     const auto& names=it->second;
     if(names.empty() || std::find(names.begin(),names.end(),rider.set)!=names.end())return gear(index);
     const auto& selected=names[draw()%names.size()];
-    auto out=outfit(book.rider_sets.at(selected));
-    out.form=form(riding.at(index));
-    out.height=riding.at(index).height;
-    return out;
+    return outfit(book.rider_sets.at(selected),riding.at(index));
 }
 Gear Menu::fitted() const {
-    auto out=outfit(closets[slot(get(*game,"current_rider"))].items);
-    const auto& selected=profiles[slot(get(*game,"current_riding_form"))];
-    out.form=form(selected);
-    out.height=selected.height;
-    return out;
+    return outfit(closets[slot(get(*game,"current_rider"))].items,
+                  profiles[slot(get(*game,"current_riding_form"))]);
 }
 void Menu::grant(const string& key) {
     if(auto it=book.gear.find(key);it!=book.gear.end())closet.try_emplace(it->second.id,2);
@@ -131,7 +125,7 @@ void Menu::save(Progress& p) const {
     p.fitting=int(slot(get(*game,"current_rider")));
     p.style=int(slot(get(*game,"current_riding_form")));
     for(size_t i=0;i<4;++i){
-        p.outfits[i]=outfit(closets[i].items);
+        p.outfits[i]=Gear::from_items(book,closets[i].items);
         p.forms[i]=form(profiles[i]);
         p.presets[i]=profiles[i].type;
     }

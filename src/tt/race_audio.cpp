@@ -183,16 +183,13 @@ audio::CarSoundState BikeSound::step(motion::Machine& bike,const Entry& timing,b
         tire.position={at(0),at(4),at(8)};
         tire.rolling=false;
         const auto w=motion::wheel_offset(i);
-        if(i>=2) {
-            // The paved-surface reader (306DB8) still copies the
-            // reserved slot's zero squeal pitch to the silent note.
-            tire.pitch=s.get(w+0xb8);
-            continue;
-        }
+        // The paved-surface reader (306DB8) still copies the
+        // reserved slot's zero squeal pitch to the silent note.
+        tire.pitch=s.get(w+0xb8);
+        if(i>=2)continue;
         tire.surface=s.bytes[w+0x89];
         tire.rolling=road && s.bytes[w+0xb3]!=0; // 2F4448 retains six unloaded steps
         tire.slip=s.get(w+0xb4);
-        tire.pitch=s.get(w+0xb8);
         tire.rim_speed=std::abs(s.get(w+0x20));
         tire.width=bike.params.f(0x2e0+4*i).host();
     }

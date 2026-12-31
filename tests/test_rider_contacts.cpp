@@ -115,15 +115,17 @@ void deepest_is_lowest_corner() {
     b.position.y = F::raw(0x3e000000); // 0.125
     unsigned lowest = 0;
     F least{};
+    std::array<bool, 8> sunk{};
     for (unsigned i = 0; i < 8; ++i) {
         const auto d = dot(ground.normal, rotate(b.rotation, b.corner(i)) + b.position) + ground.d;
         if (i == 0 || d < least) { lowest = i; least = d; }
+        sunk[i] = d <= F{};
     }
     check(lowest == 7 && least.host() < 0.f, "Corner 7 is the lowest in this pose");
     CornerFlags flags;
     check(contacts::detect_corners(b, flags, ground), "The tilted box reports contact");
     check(count(flags.deepest) == 1 && flags.deepest[7], "The most negative corner is deepest");
-    check(count(flags.touching) >= 1 && flags.touching[7] && !flags.touching[0], "Only sunk corners touch");
+    check(flags.touching == sunk && flags.touching[7] && !flags.touching[0], "Only sunk corners touch");
 }
 
 Head make_head() {
@@ -322,7 +324,8 @@ void wall_pass_enables_and_clears() {
     body[2].acceleration = gravity;
     enabled = {};
     enabled[11] = true;
-    planes[11] = ground;
+    // Plane 11 alone is under the head: move every other plane away.
+    for (unsigned i = 0; i < 11; ++i) planes[i].d = f(5);
     hits = {};
     tt::fall::wall_contacts(body, flags, head, planes, enabled, surface, hits);
     check(hits[11], "The head entry uses plane 11");

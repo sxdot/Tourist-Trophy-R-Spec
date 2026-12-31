@@ -57,6 +57,18 @@ double length_squared(const std::array<float, N>& vector) {
     for (float v : vector) d += double(v) * v;
     return d;
 }
+
+// A captured bone's words: the position, then the rotation at +0x10.
+template<class Bone, class Visit>
+void bone_words(const Bone& bone, Visit visit) {
+    visit(0, bone.pos.x);
+    visit(4, bone.pos.y);
+    visit(8, bone.pos.z);
+    visit(0x10, bone.q.x);
+    visit(0x14, bone.q.y);
+    visit(0x18, bone.q.z);
+    visit(0x1c, bone.q.w);
+}
 } // namespace
 
 void enable_rider_rotations(Ee& ee) {
@@ -181,13 +193,7 @@ void RiderCheck::attach(Ee& ee, const Race& race) {
                     std::cerr<<"TT reduced rider "<<reduced_slot<<", bone "<<i<<" +"<<std::hex<<off
                         <<", native "<<value.bits<<", original "<<e.r32(at+off)<<std::dec<<'\n';
             };
-            check(0,bone.pos.x);
-            check(4,bone.pos.y);
-            check(8,bone.pos.z);
-            check(0x10,bone.q.x);
-            check(0x14,bone.q.y);
-            check(0x18,bone.q.z);
-            check(0x1c,bone.q.w);
+            bone_words(bone,check);
         }
         reduced_body=0;
     });
@@ -282,13 +288,7 @@ void RiderCheck::attach(Ee& ee, const Race& race) {
         for (u32 i = 0; i < CapturedPose::offsets.size(); ++i) {
             const auto& bone = skeleton[i];
             const u32 at = CapturedPose::offsets[i];
-            scalar(at, bone.pos.x);
-            scalar(at+4, bone.pos.y);
-            scalar(at+8, bone.pos.z);
-            scalar(at+0x10, bone.q.x);
-            scalar(at+0x14, bone.q.y);
-            scalar(at+0x18, bone.q.z);
-            scalar(at+0x1c, bone.q.w);
+            bone_words(bone, [&](u32 off, posture::F v) { scalar(at + off, v); });
         }
     });
 }

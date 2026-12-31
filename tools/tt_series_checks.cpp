@@ -242,7 +242,7 @@ int series_save(Boundary& check,gt4r::db::SpecDb& db,const tt::tour::Events& boo
             check.difference("restored round",0,0x178,saved.round,cpu.r32(cup+0x178));
             check.difference("final round",0,0x17c,s.rounds.size()-1,cpu.r32(cup+0x17c));
             const auto& key=s.rounds.at(saved.round);
-            const string actual(reinterpret_cast<const char*>(cpu.host_ptr(cup+0x158,32)),key.size());
+            const string actual=cpu.read_cstr(cup+0x158,32);
             if(key!=actual)throw gt3r::FormatError("Different resumed round "+key);
             for(size_t i=0;i<saved.riders.size();++i) {
                 const auto at=history(i);

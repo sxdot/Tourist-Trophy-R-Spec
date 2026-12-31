@@ -22,8 +22,6 @@ constexpr F kReach = F::raw(0x40c80000);         // 6.25 = 2.5 m squared (3D202C
 constexpr F kSpreadShort = F::raw(0x3ccccccc);   // 0.025 (3B5F74)
 constexpr F kSpreadTall = F::raw(0x3da3d70a);    // 0.08 (3B5F84)
 
-V3 add(V3 a, V3 b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
-V3 sub(V3 a, V3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
 F length_squared(V3 d) { return ((d.x * d.x) + (d.y * d.y)) + (d.z * d.z); }
 } // namespace
 
@@ -45,7 +43,7 @@ Ground road_ground(const gt4r::sim::RoadGround& road) {
 Shape shape(V3 velocity) {
     Shape s;
     // 3D167C..3D16A8: the sum in x, y, z order, then sqrt.s.
-    const F speed = ee::sqrt(((velocity.x * velocity.x) + (velocity.y * velocity.y)) + (velocity.z * velocity.z));
+    const F speed = ee::sqrt(length_squared(velocity));
     if (!(speed < kSlow)) return s;
     const F r = speed / kSlow;
     if (r < kHalf) return {kShortStride, kZero}; // 3D16D8..3D16E4
@@ -105,17 +103,17 @@ Result advance(F& distance, const Input& in, const Ground& ground) {
 
     // 3D17BC..3D1894: the peg's x and y, the seat's z, plus the step.
     std::array<V3, 2> boot;
-    for (int i = 0; i < 2; ++i) boot[i] = add({in.pegs[i].x, in.pegs[i].y, in.seat.z}, out.steps[i]);
+    for (int i = 0; i < 2; ++i) boot[i] = V3{in.pegs[i].x, in.pegs[i].y, in.seat.z} + out.steps[i];
 
     // 3D1898..3D1940: plan angle from the seat to boot 0, limited to 10
     // degrees, or 25 when both boots are supported.
-    const V3 reach = sub(boot[0], in.seat);
+    const V3 reach = boot[0] - in.seat;
     const F angle = posture::atan2(reach.z, -reach.x); // 4A5B78
     const F limit = in.support[0] && in.support[1] ? kTurnBoth : kTurnOne;
     out.turn = ee::min(limit, ee::max(-limit, angle));
 
     // 3D1944..3D1B54: into the world (450CB8 is rotate).
-    for (int i = 0; i < 2; ++i) boot[i] = add(rotate(q, boot[i]), in.origin);
+    for (int i = 0; i < 2; ++i) boot[i] = rotate(q, boot[i]) + in.origin;
 
     // 3D1B58..3D1C08: both queries, then each boot's height on its plane.
     for (int i = 0; i < 2; ++i) out.planes[i] = ground(boot[i]);
@@ -125,18 +123,18 @@ Result advance(F& distance, const Input& in, const Ground& ground) {
     }
 
     // 3D1C0C..3D1D50: back into the bike frame.
-    for (int i = 0; i < 2; ++i) boot[i] = rotate(inverse, sub(boot[i], in.origin));
+    for (int i = 0; i < 2; ++i) boot[i] = rotate(inverse, boot[i] - in.origin);
 
     // 3D1D54..3D1E6C: 5 cm out and up (z gains +0), then the step again.
     boot[0] = {boot[0].x - kClearance, boot[0].y + kClearance, boot[0].z + kZero};
     boot[1] = {boot[1].x + kClearance, boot[1].y + kClearance, boot[1].z + kZero};
-    for (int i = 0; i < 2; ++i) boot[i] = add(boot[i], out.steps[i]);
+    for (int i = 0; i < 2; ++i) boot[i] = boot[i] + out.steps[i];
 
     // 3D1E70..3D20AC: written to J, then a supported boot that ended up
     // 2.5 m or more from its peg returns to the peg.
     for (int i = 0; i < 2; ++i) {
         out.boots[i] = boot[i];
-        if (in.support[i] && kReach <= length_squared(sub(boot[i], in.pegs[i]))) out.boots[i] = in.pegs[i];
+        if (in.support[i] && kReach <= length_squared(boot[i] - in.pegs[i])) out.boots[i] = in.pegs[i];
     }
     out.ran = true;
     return out;

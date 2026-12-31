@@ -2,6 +2,7 @@
 #include "gt4r/save/codec.h"
 #include "base/log.h"
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstdlib>
 #include <utility>
@@ -195,7 +196,7 @@ u32 Race::digest() const {
     return gt4r::save::crc32(w.data);
 }
 
-Race::Outcome Race::simulate(const Frame& f) {
+Race::Outcome Race::simulate(const Frame& f, tt::motion::StepRecord* record) {
     std::array<Pad,kRiders> pads{};
     race_.field.no_contact = f.ghost | f.out;
     for (int i = 0; i < round_.humans; ++i) {
@@ -209,8 +210,8 @@ Race::Outcome Race::simulate(const Frame& f) {
         }
     }
     const auto frames = std::span(pads).first(round_.humans);
-    if (tick_ < hold_) race_.hold(frames, int(hold_ - tick_));
-    else race_.tick(frames);
+    if (tick_ < hold_) race_.hold(frames, int(hold_ - tick_), record);
+    else race_.tick(frames, record);
     ++tick_;
     Outcome outcome{};
     bool check = tick_ == 1 || tick_ % kRate == 0;
@@ -239,13 +240,49 @@ void Race::confirm(const Frame& f, const Outcome& o, u32 checksum) {
         LOG_INFO("TT online seat=%d tick=%u hash=%08x corrections=%u", round_.local, confirmed_, o.checksum, corrections_);
 }
 
+void Race::predict(const Frame& f, std::unique_ptr<tt::motion::StepRecord> record) {
+    if (!reuse_) record.reset();
+    else if (!record) record = std::make_unique_for_overwrite<tt::motion::StepRecord>();
+    auto before = race_.capture();
+    if (record) record->reused = 0;
+    Outcome after;
+    try {
+        after = simulate(f, record.get());
+    } catch (const std::exception&) {
+        // Nothing but a result taken again may be to blame. Then ride all
+        // the guesses in full, from the last confirmed state.
+        if (!(record && record->reused) && std::ranges::none_of(predicted_, &Prediction::reused)) throw;
+        reuse_ = false;
+        missed_ = 0;
+        const auto steps = std::exchange(predicted_, {});
+        if (!race_.restore(steps.empty() ? before : steps.front().before)) return abort("Could not restore race");
+        tick_ = confirmed_;
+        for (const auto& step : steps) predict(step.frame, nullptr);
+        return predict(f, nullptr);
+    }
+    if (record) record->filled = true;
+    predicted_.push_back({std::move(before), f, after, std::move(record)});
+}
+
 void Race::reconcile() {
+    // Records pay off only while most guesses are wrong. Otherwise steps
+    // are simulated in full and the host's decisions confirm them for free.
+    auto judge = [&](bool missed) {
+        missed_ = u8(missed_ << 1 | u8(missed));
+        const int count = std::popcount(missed_);
+        if (count >= 4) reuse_ = true;
+        else if (count <= 1) reuse_ = false;
+    };
     // Consume every matching step without touching the live world. On
     // the first difference restore once, even when a burst arrived.
+    // A step that took earlier results is simulated again in full, and
+    // the ones after it from there. The state before the first prediction,
+    // and every state checked with the host, is the work of full steps.
     while (!predicted_.empty() && !received_.empty()) {
         const auto& d = received_.front();
         const auto& p = predicted_.front();
-        if (p.frame != d.frame) break;
+        if (p.frame != d.frame || p.reused()) break;
+        judge(false);
         confirm(d.frame, p.after, d.checksum);
         if (phase_ == Phase::Over) return;
         predicted_.pop_front();
@@ -253,24 +290,27 @@ void Race::reconcile() {
     }
     if (predicted_.empty() || (received_.empty() && !finished())) return;
     if (!race_.restore(predicted_.front().before)) return abort("Could not restore race");
-    ++corrections_;
+    bool missed = received_.empty();
     tick_ = confirmed_;
     auto previous = std::exchange(predicted_, {});
-    for (const auto& sample : previous) {
+    for (auto& sample : previous) {
         // The client may already have ridden several steps beyond the
         // last official finish. Keep the world on the host's last step.
         if (finished()) break;
         if (!received_.empty()) {
             const auto d = received_.front();
             received_.pop_front();
+            judge(sample.frame != d.frame);
+            missed |= sample.frame != d.frame;
             confirm(d.frame, simulate(d.frame), d.checksum);
             if (phase_ == Phase::Over) return;
         } else {
             auto f = forecast();
             f.controls[round_.local] = sample.frame.controls[round_.local];
-            predicted_.push_back({race_.capture(), f, simulate(f)});
+            predict(f, std::move(sample.record));
         }
     }
+    corrections_ += missed;
 }
 
 void Race::step(const Pad& pad, bool manual) {
@@ -285,7 +325,7 @@ void Race::step(const Pad& pad, bool manual) {
             received_.pop_front();
             confirm(d.frame, simulate(d.frame), d.checksum);
         } else if (predicted_.size() < kWindow) {
-            predicted_.push_back({race_.capture(), f, simulate(f)});
+            predict(f, nullptr);
         }
         return;
     }

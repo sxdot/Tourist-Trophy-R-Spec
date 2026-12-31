@@ -6,6 +6,7 @@
 #include "gt4r/race/posture_math.h"
 #include "tt/bike_physics.h"
 #include "formats/course/course_model.h"
+#include "formats/model/build_cache.h"
 #include "gt4r/formats/model/car_model.h"
 
 #include <algorithm>
@@ -37,7 +38,7 @@ void bake(Model& model, const Mat4& frame) {
     }
 }
 
-Model part(ByteSpan set, const mdls::Options& opt, const std::string& name, bool frame_alpha) {
+Model part(mdls::Converted& set, const mdls::Options& opt, const std::string& name, bool frame_alpha) {
     gt3r::gtm1::Options o;
     o.node=opt.model;
     o.run.lod=opt.lod;
@@ -48,28 +49,32 @@ Model part(ByteSpan set, const mdls::Options& opt, const std::string& name, bool
     o.gs_mip_levels=true;
     o.program_cull=true;
     o.node_fog=true;
-    return mdls::build_model(set,o,opt.scene,name);
+    return set.build(o,name);
 }
 
-Model wheel(ByteSpan data,const car::CarFile& file,unsigned axle,ByteSpan rig,
-            int lod,bool frame_alpha,size_t& tire_meshes) {
-    mdls::Options opt;
-    opt.lod=lod;
-    opt.model=0;
+void wheels(std::vector<Motorcycle>& levels,ByteSpan data,const car::CarFile& file,unsigned axle,ByteSpan rig,
+            int first,bool frame_alpha,gt3r::gtm1::SharedBuilds& shared) {
     const auto fitted=BikeWheel::fit(data.subspan(file.tire[axle]),rig,axle);
-    auto tire=part(fitted.tire,opt,"tire",frame_alpha);
-    tire_meshes=tire.meshes.size();
-    opt.model=axle*2;
+    mdls::Options opt;
+    mdls::Converted tires(fitted.tire,opt.scene,&shared);
     opt.scene.outside_sets[mdls::kWheelFaceSlot]=mdls::kWheelFaceSet;
     opt.scene.wheel_face=0;
-    gt3r::course::append_model(tire,part(data.subspan(file.wheel),opt,"rim",frame_alpha));
-    // 41D728..41D794 draws both sets with uniform rim scale. Bake
-    // the scale into the vertices, leaving the original normals intact.
-    for(auto& mesh:tire.meshes)
-        for(auto& v:mesh.vertices)
-            for(auto& x:v.pos)x*=fitted.rim_radius;
-    tire.compute_bounds();
-    return tire;
+    mdls::Converted rims(data.subspan(file.wheel),opt.scene,&shared);
+    for(size_t i=0;i<levels.size();++i) {
+        opt.lod=first+int(i);
+        opt.model=0;
+        auto& tire=levels[i].parts[Motorcycle::Front+axle];
+        tire=part(tires,opt,"tire",frame_alpha);
+        levels[i].tire_meshes[axle]=tire.meshes.size();
+        opt.model=axle*2;
+        gt3r::course::append_model(tire,part(rims,opt,"rim",frame_alpha));
+        // 41D728..41D794 draws both sets with uniform rim scale. Bake
+        // the scale into the vertices, leaving the original normals intact.
+        for(auto& mesh:tire.meshes)
+            for(auto& v:mesh.vertices)
+                for(auto& x:v.pos)x*=fitted.rim_radius;
+        tire.compute_bounds();
+    }
 }
 } // namespace
 
@@ -89,7 +94,7 @@ WheelPictures WheelPictures::split(ByteSpan painted,unsigned axle,const Model& t
             opt.model=0;
             opt.texture_list=1;
         }
-        auto src=painted.subspan(face?file.wheel:file.tire[axle]);
+        mdls::Converted src(painted.subspan(face?file.wheel:file.tire[axle]),opt.scene);
         Model alt;
         int level=-1;
         for(const auto& mesh:still.meshes)if(mesh.lod!=level) {
@@ -203,6 +208,11 @@ static Bytes numbered_body(ByteSpan set,ByteSpan texture,unsigned palette) {
 }
 
 Motorcycle Motorcycle::read(ByteSpan file, ByteSpan paint, unsigned color, int lod,ByteSpan plate_texture,bool frame_alpha) {
+    return std::move(levels(file,paint,color,lod,1,plate_texture,frame_alpha).front());
+}
+
+std::vector<Motorcycle> Motorcycle::levels(ByteSpan file, ByteSpan paint, unsigned color, int first,int count,
+                                           ByteSpan plate_texture,bool frame_alpha) {
     const auto car = car::CarFile::parse(file);
     const auto block = BikeRig::block(file);
     Motorcycle m;
@@ -239,9 +249,23 @@ Motorcycle Motorcycle::read(ByteSpan file, ByteSpan paint, unsigned color, int l
     }
     m.script=mdls::Script::parse(set);
     m.instruments(0,0,0,true);
-    auto body = [&](int callback,int cell=-1,int brake=0) {
+    const auto reads=m.script.empty()?mdls::RegisterReads{}:mdls::register_reads(set,0);
+    if(reads.turns.size()>m.gauges.size()) throw FormatError("Too many motorcycle instrument pivots");
+    for(size_t i=0;i<reads.turns.size();++i) {
+        const auto& t=reads.turns[i];
+        if(t.op!=0x48 || size_t(t.cell)+4>m.script_state.registers.size())
+            throw FormatError("Invalid motorcycle gauge turn");
+        auto& g=m.gauges[i];
+        g.cell=t.cell;
+        g.pivot=Mat4::from(t.pivot);
+        g.inverse=affine_inverse(g.pivot);
+    }
+    std::vector<Motorcycle> out(size_t(count),m);
+    // Pictures several sets use. A converted set is held only while its own
+    // part is built: together they are many times the size of the bike.
+    gt3r::gtm1::SharedBuilds shared;
+    auto body = [&](int id,int callback,int cell=-1,int brake=0) {
         mdls::Options opt;
-        opt.lod = lod;
         opt.model = 0;
         opt.scene.resolve_callbacks = true;
         opt.scene.only_inside = callback;
@@ -252,40 +276,36 @@ Motorcycle Motorcycle::read(ByteSpan file, ByteSpan paint, unsigned color, int l
         if (callback < 0) values[0] = values[20] = values[22] = -1;
         if (callback == 20) values[21] = -1; // nested inside the fork
         if (callback == 0) values[0] = brake;
-        const auto model = part(set, opt, "body",frame_alpha);
-        return gt3r::scene::extract(model, [](const auto&) { return true; });
+        mdls::Converted converted(set,opt.scene,&shared);
+        for (int i = 0; i < count; ++i) {
+            opt.lod = first + i;
+            auto& to = out[size_t(i)].parts[size_t(id)];
+            if (!to.meshes.empty()) continue;
+            const auto model = part(converted, opt, "body",frame_alpha);
+            to = gt3r::scene::extract(model, [](const auto&) { return true; });
+        }
     };
-    m.parts[Chassis] = body(-1);
-    m.parts[Bars] = body(20);
-    m.parts[Slider] = body(21);
-    m.parts[Arm] = body(22);
+    body(Chassis,-1);
+    body(Bars,20);
+    body(Slider,21);
+    body(Arm,22);
     // Callback 0 selects one of two lens draws. Some models supply
     // only the lit branch, with a permanent lens in the chassis.
-    m.parts[Tail] = body(0);
-    m.parts[Brake] = body(0,-1,1);
-    if(!m.script.empty()) {
-        const auto reads=mdls::register_reads(set,0);
-        if(reads.turns.size()>m.gauges.size()) throw FormatError("Too many motorcycle instrument pivots");
-        for(size_t i=0;i<reads.turns.size();++i) {
-            const auto& t=reads.turns[i];
-            if(t.op!=0x48 || size_t(t.cell)+4>m.script_state.registers.size())
-                throw FormatError("Invalid motorcycle gauge turn");
-            auto& g=m.gauges[i];
-            g.cell=t.cell;
-            g.pivot=Mat4::from(t.pivot);
-            g.inverse=affine_inverse(g.pivot);
-            auto& needle=m.parts[Gauge0+i];
-            needle=body(-1,g.cell);
-            if(needle.meshes.empty()) {
-                needle=body(20,g.cell);
-                g.parent=Bars;
-            }
+    body(Tail,0);
+    body(Brake,0,-1,1);
+    for(size_t i=0;i<reads.turns.size();++i) {
+        const int id=Gauge0+int(i);
+        body(id,-1,m.gauges[i].cell);
+        bool fork=false;
+        for(auto& level:out)if(level.parts[size_t(id)].meshes.empty()) {
+            level.gauges[i].parent=Bars;
+            fork=true;
         }
-        m.instruments(0,0,0,true);
+        if(fork) body(id,20,m.gauges[i].cell);
     }
-    m.parts[Front] = wheel(bytes,car,0,block,lod,frame_alpha,m.tire_meshes[0]);
-    m.parts[Rear] = wheel(bytes,car,1,block,lod,frame_alpha,m.tire_meshes[1]);
-    return m;
+    if(!m.script.empty()) for(auto& level:out)level.instruments(0,0,0,true);
+    for(unsigned axle=0;axle<2;++axle)wheels(out,bytes,car,axle,block,first,frame_alpha,shared);
+    return out;
 }
 
 // GT4Model::CarModel's host table 600188. The RPM and speed getters

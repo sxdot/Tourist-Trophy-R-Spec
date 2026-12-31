@@ -616,8 +616,8 @@ can pass with no 5. The license board reads `M+88` directly. See
 
 | Player result | Movie | View | Recorded ticks after judgment |
 |---|---|---|---:|
-| School pass or timed miss | Yes | Riding | 480 |
-| School or Challenge foul | Yes | Orbit | 480 |
+| School pass or timed miss | Yes | Riding, then staff where available | 480 |
+| School or Challenge foul | Yes | Orbit in the movie window | 480 |
 | Solo Challenge pass | Yes | Riding | 480 |
 | Solo Challenge timed miss | Yes | Riding | 479 |
 | Pursuit win | Yes | Orbit | 480 |
@@ -632,6 +632,19 @@ the Challenge title, lecture and time difference empty. Multi-rider
 failures also leave elapsed time empty. A time of 359,999,999 uses
 the original placeholder. The [movie interface](../../src/game/results.cpp)
 reads these values independently of the career record.
+
+On failure the movie animates its `screen` rectangle. The renderer uses
+that frame's bounds and transform to draw the live view against black.
+A timed School finish can also switch to the [staff scene](../../src/game/license_finish.cpp).
+On each retail disc, 23 of the 40 lessons supply a stopping place in
+the road section. A second place positions the staff during the run.
+N-3, N-4, N-10, J-3, J-10, E-3, E-10 and all ten Super tests have no
+section. On the US disc, `34AEE8` returns zero places in that case and
+`3C9870` skips staff setup. A timed finish keeps the riding view.
+
+GT4R's `LicenseScene` plays TT's regional staff motions and camera.
+At the fade the renderer parks a copy of the bike there, leaving the
+recorded rider and the end driver on their original path.
 
 `380890 → 31AAD8` selects finish camera 6. `325E90 / 325EE0`
 (Online `241930 / 241980`) use a four-metre orbit, 30° inclination,

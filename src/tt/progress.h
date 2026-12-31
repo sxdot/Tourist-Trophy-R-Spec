@@ -3,6 +3,8 @@
 #include "gt4r/menu/game.h"
 #include "tt/rider_pose.h"
 #include <ctime>
+#include <optional>
+#include <span>
 
 namespace tt::tour {
 struct Tune {
@@ -78,7 +80,8 @@ struct Championship {
     std::array<int,4> plates{-1,-1,-1,-1};
     int overall() const;
     int plate_place() const;
-    static int points_for(int place);
+    static int points_for(int place,std::span<const int> scale={});
+    void score(const Finish&,std::span<const int> scale={});
 };
 struct Award {
     int medal=0,overall=0;
@@ -175,12 +178,16 @@ class Saves {
     void pin_selection();
     std::string copy(const std::string& bytes);
     std::string backup(const std::string& file,const std::string& original) const;
+    std::vector<Slot> files(bool backups) const;
     std::vector<Slot> scan(bool backups) const;
 public:
     Saves(std::string dir, const Events& events);
     std::vector<Slot> list() const {return scan(false);}
     std::vector<Slot> backups() const {return scan(true);}
     std::string current() const;
+    // The rider that list() marks active, without decoding the others.
+    // Empty with no rider, or when the selected file cannot be read.
+    std::optional<Progress> active_rider() const;
     std::string add(const Progress& p);
     void select(const std::string& file);
     Progress load(const std::string& file) const;

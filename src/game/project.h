@@ -57,6 +57,7 @@ protected:
 public:
     ~ProjectScreen()override;
     bool follows_aspect()const override{return true;}
+    gt3r::TouchLayout touch_layout()const override{return gt3r::TouchLayout::Menu;}
     bool menu_input_any_device()const override{return true;}
     void on_event(App&,const SDL_Event&)override;
     void update(App&,double dt)override;

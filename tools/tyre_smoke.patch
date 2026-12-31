@@ -1,6 +1,7 @@
+diff --git a/tyre_smoke.h b/tyre_smoke.h
 --- a/tyre_smoke.h
 +++ b/tyre_smoke.h
-@@ -85,6 +85,9 @@
+@@ -89,6 +89,9 @@ private:
          float opacity = 0, size = 0.3f, growth = 2.4f, vy = 0.9f, spin = 114, fade = 0.6f, gravity = 0, alphamix = 1;
          u32 n = 0;
      };
@@ -10,7 +11,7 @@
      struct Puff {
          bool live = false;
          int k = 0, cls = 0;
-@@ -93,6 +96,8 @@
+@@ -97,6 +100,8 @@ private:
          float size = 0, strength = 0, weight = 1, rot = 0, vy = 0, fade_m = 1, grow_m = 1;
          render::Vec3 pos, ground;
      };

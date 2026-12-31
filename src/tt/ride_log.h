@@ -1,7 +1,9 @@
 #pragma once
 
 #include "tt/tuning.h"
+#include "tt/bike_traffic.h"
 #include "tt/race_timing.h"
+#include "game/data/event_rules.h"
 #include "gt4r/base/program_random.h"
 #include "gt4r/race/replay_file.h"
 #include <string_view>
@@ -16,6 +18,8 @@ enum class Mode { Single, Duel, TimeTrial, Battle, Practice, License, Challenge,
 // Only the part of a ride that determines the starting field and its
 // simulation. No callback or open project belongs to a stored replay.
 struct RidePlan {
+    gt3r::rules::Options behavior; // optional offline Event creator preset
+    int event_minutes=0,event_catch_up=-1; // 0 laps-based, -1 disc pace
     Mode mode=Mode::Single;
     std::string track="tt_tsukuba", model="ttsu0020";
     int paint=0, laps=2, opponents=3;
@@ -58,10 +62,13 @@ struct RidePlan {
     void start_signs(gt4r::ProgramRandom&,gt3r::u32 timer,const RidePlan* recording,bool guide);
     std::string event;
     tour::Gear gear;
-    std::array<std::optional<tour::Gear>,timing::kField-1> rider_gear{};
+    // The disc's events have four entries. A field of our own can use
+    // every seat of the traffic and collision tables.
+    static constexpr int max_opponents=timing::kField-1;
+    std::array<std::optional<tour::Gear>,max_opponents> rider_gear{};
     tour::Tune tune;
     tour::ArcadeTune arcade;
-    std::array<int,timing::kField-1> paints{};
+    std::array<int,max_opponents> paints{};
     std::array<int,4> plates{-1,-1,-1,-1}; // by entry, independent of grid order. A larger grid has none past these
     int plate(size_t slot)const {return slot<plates.size()?plates[slot]:-1;}
     std::string mode_name()const;

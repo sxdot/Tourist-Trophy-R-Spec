@@ -12,6 +12,41 @@ use a single-configuration build with executables in `build/`.
 | [Multiplayer](ONLINE.md#testing) | A local ISO. The native test runs on loopback. UI tests start separate game processes. |
 | [Original program comparisons](#optional-research-inputs) | The specific disc, captures or recordings named in each test. |
 
+## Continuous integration
+
+The [build workflow](../.github/workflows/build.yml) checks pull requests and
+every push to `master`. Updating or closing a pull request cancels its previous
+run. Pull requests that change only Markdown files or files under `docs/`
+skip the platform builds.
+
+Linux, Windows and macOS build the app and test tools and run both
+[suites without a disc](#tests-without-a-disc). Android uploads a debug APK
+for arm64-v8a and adds x86_64 outside pull requests. The unsigned iOS check
+uses Ninja and also builds with Xcode outside pull requests. Pull requests
+skip macOS and iOS, which run on `master` (GitHub's hosted Mac runners are
+few).
+
+Use **Actions → build → Run workflow** to check all platforms or pick one.
+The macOS option includes iOS. For packages and signed builds, see
+[Releasing](RELEASING.md).
+## Sharing a machine
+
+After configuring a checkout, use the engine's Python 3 helper on macOS or
+Linux to coordinate concurrent builds and tests across worktrees. Set
+`TTR_DISC` as below before running the smoke tests.
+
+```sh
+python3 engine/gt3r/tools/with_jobs.py cmake --build build --target ttr tt_ride_test -j @jobs
+TTR_GAME_UI=1 python3 engine/gt3r/tools/with_jobs.py python3 tests/test_game.py smoke -v
+```
+
+The helper replaces `@jobs` with the available worker count and waits when
+all slots are in use. A serial command without the placeholder takes one
+slot. Only wrapped commands participate. Use the same `REVISITED_JOBS` in
+all shells to override the CPU and RAM estimate, or put `--max-jobs 4`
+before a command to limit just that run. Each checkout keeps its own build
+directory. See the [worker pool details](../engine/gt3r/docs/dev/TESTING.md#sharing-a-machine).
+
 ## Desktop smoke tests
 
 Replace the path with your own US disc image. This is the shortest build for
@@ -29,6 +64,35 @@ The suite covers first launch, touch controls, settings, a duel, split screen,
 saves, the editor, a license replay, a challenge and a championship.
 For manual checks, see the [release checklist](GAME.md#release-checks).
 
+The first check that needs a default US rider creates one through the UI and
+verifies the save. Other checks with an untouched default profile start from
+copies of those files in their own temporary directories. The three replay
+tests that need a saved lesson also share the result of one verified ride.
+Each uses its own copy of the save and replay. The copies live only for
+that test class. First launch, starter selection, regional discs
+and tests with custom profiles still run their own setup. Running one test
+on its own also exercises rider creation when it needs a default rider.
+
+## Mods and script permissions
+
+With the US disc and display set up as above, run the local editor checks
+without opening the network catalog.
+
+```sh
+TTR_GAME_UI=1 python3 engine/gt3r/tools/with_jobs.py python3 -B tests/test_game.py -v \
+    GameTest.test_launcher_catalog GameTest.test_mod_settings_and_script_approval \
+    GameTest.test_launcher_mod_settings_and_script_approval \
+    GameTest.test_mod_settings_and_achievements GameTest.test_launcher_mod_settings_and_achievements
+```
+
+The first test disables a course and checks the bike and track counts.
+The script approval tests edit a temporary copy of Shift Gauge, launch a race before
+and after approval, and change the script to check that it needs approval
+again. One uses `TTR_DATA_DIR`. The other clears it and sets
+`RECOMPLAUNCHER=1` and `RECOMPLAUNCHER_DATA` to simulate launcher startup.
+The achievement tests save a mod setting, return to the same menu row,
+open Casual Mode and compare it with a direct launch on both paths.
+
 ## Build the test tools
 
 Run this once before the suites below. It builds the native test drivers,
@@ -36,12 +100,7 @@ disc survey and comparison tools. Reduce the number after `-j` on a smaller mach
 
 ```sh
 ./tools/configure.sh
-cmake --build build --target ttsurvey ttunpack ttfit ttphysics ttsetup ttdiff tttrace ttground ttsession ttfallcheck ttfloat \
-  tt_rig_test tt_physics_test tt_ride_test tt_recovery_test tt_menu_test tt_tour_test tt_audio_test tt_movie_test tt_device_test tt_online_test \
-  tt_fall_test tt_rider_joints_test tt_rider_contacts_test tt_rider_constraints_test tt_rider_launch_test tt_rider_writeback_test \
-  tt_rider_walls_test tt_rider_velocity_test tt_rider_clip_test tt_rider_grips_test tt_rider_shift_test tt_rider_stride_test \
-  tt_rider_feet_test tt_rider_lean_test tt_rider_gaze_test tt_rider_knee_test tt_rider_gesture_test tt_rider_opening_test \
-  tt_rider_clearance_test -j 7
+cmake --build build --target tt_test_tools -j 7
 ```
 
 ## Tests without a disc
@@ -80,6 +139,8 @@ movies, device input and audio.
 python3 tests/test_survey.py -v
 python3 tests/test_unpack.py -v
 python3 tests/test_fit.py -v
+# Check disc recognition and a School run without an account or network.
+./build/tt_ride_test "$TTR_DISC" achievements
 python3 tests/test_physics.py -v
 python3 tests/test_setup.py -v
 python3 tests/test_career.py -v

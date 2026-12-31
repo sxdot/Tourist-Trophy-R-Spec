@@ -10,6 +10,25 @@
 #include "race/sun_glare.h"
 
 namespace ttcheck {
+void clear_camera(Ee& e,u32 camera) {
+    camera_fields([&](u32 off){e.w32(camera+off,0);});
+    e.w32(camera+0x290,0);
+    e.w32(camera+0x294,0x10000);
+    e.w32(camera+0x2a8,0);
+}
+
+void check_projection(Boundary& check,const string& name,u32 manager,u32 p,u32 destination,u32 expected) {
+    using gt3r::diff::Arg;
+    auto& e=check.ref;
+    e.w32(manager+0xa4c,p);
+    e.call(0x473178,{Arg::integer(1)});
+    e.call(0x4751fc,{});
+    e.call(0x31be88,{Arg::ptr(manager),Arg::flt(0.f)});
+    e.call(0x4752f8,{Arg::ptr(destination)});
+    check.difference(name,p,0x14,expected,e.r32(destination+0x14));
+    e.call(0x473178,{Arg::integer(0)});
+}
+
 int camera_motion(Boundary& check) {
     using gt3r::diff::Arg;
     using gt3r::ee::F;
@@ -48,19 +67,6 @@ int camera_motion(Boundary& check) {
         cpu.w32(control+i,0);
         cpu.w32(subject+i,0);
     }
-    // As after 3228D0. Leave the original steering gains and RNG pointer.
-    auto fields=[](auto op) {
-        for(u32 i=0x194;i<=0x25c;i+=4)
-            if((i<0x1a0 || i>=0x1b8) && i!=0x1c8)op(i);
-        op(0x29c);
-        op(0x2a0);
-    };
-    auto clear=[&](u32 cam) {
-        fields([&](u32 off){cpu.w32(cam+off,0);});
-        cpu.w32(cam+0x290,0);
-        cpu.w32(cam+0x294,0x10000);
-        cpu.w32(cam+0x2a8,0);
-    };
     // Exercise the manager above the camera, with the recorded bike states.
     // Both views must use the same draw stream in slot order.
     const u32 seed=manager+4;
@@ -70,7 +76,7 @@ int camera_motion(Boundary& check) {
     live.reset(marks);
     cpu.call(0x5357e8,{Arg::ptr(seed)});
     if(marks)cpu.call(0x5357f8,{Arg::ptr(seed)});
-    for(u32 p=0;p<count;++p)clear(view(p));
+    for(u32 p=0;p<count;++p)clear_camera(cpu,view(p));
     tt::motion::Fields q(0x2c4);
     std::array<tt::view::Selection,2> controls{};
     const auto screen=cpu.r32(manager+0xa4c);
@@ -115,17 +121,9 @@ int camera_motion(Boundary& check) {
             check.difference("eye x",p,0x10,F(pose.eye.x).bits,cpu.r32(cam+0x10));
             check.difference("eye y",p,0x14,F(pose.eye.y).bits,cpu.r32(cam+0x14));
             check.difference("eye z",p,0x18,F(pose.eye.z).bits,cpu.r32(cam+0x18));
-            // Select this display's camera and read the matrix before the
-            // viewport transform, as in 2D1810..2D1840.
-            cpu.w32(manager+0xa4c,p);
-            cpu.call(0x473178,{Arg::integer(1)});
-            cpu.call(0x4751fc,{});
-            cpu.call(0x31be88,{Arg::ptr(manager),Arg::flt(0.f)});
-            cpu.call(0x4752f8,{Arg::ptr(subject)});
-            check.difference("vertical projection",p,0x14,eye.vertical_scale().bits,cpu.r32(subject+0x14));
-            cpu.call(0x473178,{Arg::integer(0)});
+            check_projection(check,"vertical projection",manager,p,subject,eye.vertical_scale().bits);
             ++projections;
-            fields([&](u32 off) {
+            camera_fields([&](u32 off) {
                 check.difference("view "+std::to_string(off),p,off,q.read().word(off),cpu.r32(view(p)+off));
                 ++samples;
             });
@@ -134,7 +132,7 @@ int camera_motion(Boundary& check) {
     }
     cpu.w32(manager+0xa4c,screen);
     for(u32 i=0;i<0x100;i+=4)cpu.w32(subject+i,0);
-    clear(camera);
+    clear_camera(cpu,camera);
     gt4r::ProgramRandom random{cpu.r32(seed),true};
     tt::view::Filters filters{};
     constexpr int sequence[]{0,6,1,6,0,25,20,2,3,4,5,7,14,18,1,0};
@@ -173,7 +171,7 @@ int camera_motion(Boundary& check) {
             check.difference("camera "+std::to_string(offset),id,offset,q.read().word(offset),cpu.r32(camera+offset));
             ++words;
         };
-        fields(compare);
+        camera_fields(compare);
         check.difference("camera draw",id,0,random.s,cpu.r32(seed));
         if(cpu.r32(camera+0x29c))++hits;
         for(int k=0;k<4;++k) {

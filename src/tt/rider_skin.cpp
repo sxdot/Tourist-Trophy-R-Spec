@@ -1,10 +1,11 @@
 #include "tt/rider_skin.h"
 
+#include "base/ee_float.h"
 #include "gt4r/formats/model/mdls.h"
 
 #include <algorithm>
-#include <bit>
 #include <cmath>
+#include <limits>
 #include <map>
 
 namespace tt {
@@ -33,6 +34,49 @@ std::map<u8, float> weights(const mdls::SkinVertex& vertex) {
     return result;
 }
 } // namespace
+
+DrawnVertex::DrawnVertex(const mdls::SkinVertex& v, std::array<float, 3> move)
+    : bind_normal{v.normal[0], v.normal[1], v.normal[2]}, translation(move) {
+    // Convert and multiply as mdls::blend does before it reads the palette.
+    using gt3r::ee::F;
+    using gt3r::ee::int_to_f;
+    const F scale(v.packed ? v.scale : 1.f);
+    for (size_t k = 0; k < v.bones.size(); ++k) {
+        const F weight = v.packed ? int_to_f(v.iweight[k]) * F::raw(v.weight_unit) : F(v.weights[k]);
+        if (weight == F{}) continue;
+        auto& bone = bones[count++];
+        bone.slot = v.bones[k];
+        bone.weight = weight.host();
+        for (size_t i = 0; i < 3; ++i) {
+            const F at = (v.packed ? int_to_f(v.ipos[i]) : F(v.pos[i])) * scale;
+            const F up = v.packed ? int_to_f(v.inormal[i]) : F(v.normal[i]);
+            bone.pos[i] = (at * weight).host();
+            bone.normal[i] = (up * weight).host();
+        }
+    }
+}
+
+void DrawnVertex::blend(const mdls::Palette& palette, float pos[3], float normal[3]) const {
+    float p[3]{}, n[3]{};
+    for (u32 k = 0; k < count; ++k) {
+        const auto& bone = bones[k];
+        const auto& m = palette[bone.slot];
+        for (int r = 0; r < 3; ++r) {
+            for (int i = 0; i < 3; ++i) {
+                p[r] += m.at(r, i) * bone.pos[i];
+                n[r] += m.at(r, i) * bone.normal[i];
+            }
+            p[r] += m.at(r, 3) * bone.weight;
+        }
+    }
+    const float length2 = n[0] * n[0] + n[1] * n[1] + n[2] * n[2];
+    const bool usable = length2 >= std::numeric_limits<float>::min();
+    const float unit = usable ? 1 / std::sqrt(length2) : 1;
+    for (int r = 0; r < 3; ++r) {
+        pos[r] = p[r] + translation[r];
+        normal[r] = usable ? n[r] * unit : bind_normal[r];
+    }
+}
 
 RiderSkin::RiderSkin(ByteSpan set, int model, int lod) {
     std::vector<gtm::PacketRecipe> recipes;
@@ -74,15 +118,7 @@ void RiderSkin::bind(ByteSpan set, const gt3r::scene::Mesh& mesh, const std::vec
             if (!match) ++missed_;
             else if ((match->bones != original.bones || match->weights != original.weights) &&
                      weights(*match) != weights(original)) ++different_;
-            Binding b{original, {m[12], m[13], m[14]}, {}, {}, {}};
-            for (size_t i = 0; i < 3; ++i) {
-                b.pos[i] = (original.packed ? float(original.ipos[i]) * original.scale : original.pos[i]);
-                b.normal[i] = original.packed ? float(original.inormal[i]) : original.normal[i];
-            }
-            const float unit = std::bit_cast<float>(original.weight_unit);
-            for (size_t i = 0; i < 4; ++i)
-                b.weights[i] = original.packed ? float(original.iweight[i]) * unit : original.weights[i];
-            binding_.push_back(std::move(b));
+            binding_.emplace_back(original, std::array{m[12], m[13], m[14]});
         }
     }
     if (binding_.size() != mesh.vertices.size()) throw FormatError("Incomplete rider packet list");
@@ -99,37 +135,9 @@ void RiderSkin::apply(const mdls::Palette& palette, gt3r::scene::Mesh& out) cons
     if (out.vertices.size()!=binding_.size()) throw FormatError("Incorrect rider mesh size");
     for (size_t i = 0; i < binding_.size(); ++i) {
         auto& v = out.vertices[i];
-        const auto& b = binding_[i];
-        mdls::blend(b.vertex, palette, v.pos, v.normal);
-        for (size_t j = 0; j < 3; ++j) {
-            v.pos[j] += b.translation[j];
-            if (!std::isfinite(v.pos[j])) throw FormatError("Non-finite posed vertex");
-        }
-    }
-}
-
-void RiderSkin::show(const mdls::Palette& palette, gt3r::scene::Mesh& out) const {
-    if (palette.size() != slots_) throw FormatError("Incorrect rider palette size");
-    if (out.vertices.size() != binding_.size()) throw FormatError("Incorrect rider mesh size");
-    for (size_t i = 0; i < binding_.size(); ++i) {
-        const auto& b = binding_[i];
-        float pos[3]{}, normal[3]{};
-        for (size_t k = 0; k < 4; ++k) {
-            const float w = b.weights[k];
-            if (w == 0 || b.vertex.bones[k] >= palette.size()) continue;
-            const auto& m = palette[b.vertex.bones[k]];
-            for (int r = 0; r < 3; ++r) {
-                pos[r] += w * (m.at(r, 0) * b.pos[0] + m.at(r, 1) * b.pos[1] + m.at(r, 2) * b.pos[2] + m.at(r, 3));
-                normal[r] += w * (m.at(r, 0) * b.normal[0] + m.at(r, 1) * b.normal[1] + m.at(r, 2) * b.normal[2]);
-            }
-        }
-        const float size = std::sqrt(normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]);
-        auto& v = out.vertices[i];
-        for (int r = 0; r < 3; ++r) {
-            v.pos[r] = pos[r] + b.translation[size_t(r)];
-            v.normal[r] = size > 0 ? normal[r] / size : b.vertex.normal[r];
-            if (!std::isfinite(v.pos[r])) throw FormatError("Non-finite posed vertex");
-        }
+        binding_[i].blend(palette, v.pos, v.normal);
+        for (const float x : v.pos)
+            if (!std::isfinite(x)) throw FormatError("Non-finite posed vertex");
     }
 }
 

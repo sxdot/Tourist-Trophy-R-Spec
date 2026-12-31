@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 import time
 import unittest
 
-from test_online import APP, DISC, RELAY, ROOT, free_port
+from test_online import APP, DISC, RELAY, ROOT, free_port, stop_process
 
 
 APP_ID = "1585731340219711511"
@@ -46,16 +46,7 @@ class DiscordTest(unittest.TestCase):
     def spawn(self, folder, args, env):
         with (folder / "log").open("wb") as log:
             proc = subprocess.Popen(args, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)
-
-        def stop():
-            if proc.poll() is None:
-                proc.terminate()
-                try:
-                    proc.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    proc.kill()
-                    proc.wait()
-        self.addCleanup(stop)
+        self.addCleanup(stop_process, proc)
         return proc
 
     def wait_for(self, name, pattern):
@@ -117,9 +108,9 @@ class DiscordTest(unittest.TestCase):
                     listener.accept()
 
     def test_privacy_controls(self):
-        # From the first Display row to Disc & saves. Turn on activity,
-        # disable invitations and opt in to displaying the code separately.
-        keys = ("wait30," + "r1," * 4 + "wait20," + "down," * 6 +
+        # In Disc & saves, go past RetroAchievements to Discord. Turn on
+        # activity, disable invitations and opt in to showing the code.
+        keys = ("wait30," + "r1," * 4 + "wait20," + "down," * 7 +
                 "wait5,right,wait20,down,wait10,left,wait20,down,wait10,right,wait20")
         proc, listener = self.client("Settings", ["--screen", "settings"], config="", frames=320, keys=keys, fast=False)
         _, stream = self.connect(listener)

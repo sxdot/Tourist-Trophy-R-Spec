@@ -1,6 +1,7 @@
 #include "tt/rider_editor.h"
 #include "tt/rider_torso.h"
 #include "tt/rider_feet.h"
+#include "tt/rider_opening.h"
 #include "base/ee_math.h"
 
 namespace tt::riding {
@@ -12,14 +13,6 @@ constexpr F quarter_pi=F::raw(0x3f490fda);
 constexpr F margin=F::raw(0x3d4ccccc);
 F unit(F x){return clamp(x,F{},f(1));}
 V3 point(Vec3 v){return {F(v.x),F(v.y),F(v.z)};}
-
-// 382E28. Clamp before the inverse sine, including zero-radius cases.
-F angle(F hip,F radius,F x) {
-    const F ratio=(x-hip)/radius;
-    if(f(1)<ratio)return {};
-    if(ratio<f(-1))return F::raw(0x40490fda);
-    return half_pi-posture::asin(ratio);
-}
 
 // 3833A0. The inside boot leaves the peg between 20 and 25 degrees.
 // Project the extended leg to the stage floor, in world space.
@@ -87,34 +80,29 @@ void EditorMotion::step(F roll) {
 RiderTargets EditorMotion::pose(Skeleton& rider,const BikeRig& rig,const Form& form,
                                 const RiderFrame& frame,F steer) const {
     RidingRecord r{};
-    auto put=[&](unsigned offset,V3 v) {
-        r.values[offset/4]=v.x;
-        r.values[offset/4+1]=v.y;
-        r.values[offset/4+2]=v.z;
-    };
     const F roll=frame.angles.z;
     const Quat rotation=from_euler(frame.angles.x,frame.angles.y,roll);
     const bool dirt=form.type==3;
     auto seat=point(rig.seats[1]);
     seat.z=seat.z+length_setting(form,2);
-    put(0x14,frame.origin);
-    put(0x20,frame.angles);
-    put(0x2c,seat);
+    r.put(0x14,frame.origin);
+    r.put(0x20,frame.angles);
+    r.put(0x2c,seat);
     const auto bars=grips::targets(rig.bars,steer);
     for(unsigned i=0;i<2;++i) {
         auto foot=point(rig.pegs[i]);
         auto inward=f(1);
         if(dirt)foot=dirt_foot(foot,rider[i?kRThigh:kLThigh].len,frame,rotation,seat,i,inward);
-        put(0x38+12*i,bars.grip[i]);
-        put(0x50+12*i,foot);
-        put(0x68+12*i,bars.axis[i]);
+        r.put(0x38+12*i,bars.grip[i]);
+        r.put(0x50+12*i,foot);
+        r.put(0x68+12*i,bars.axis[i]);
         r.values[0x88/4+i]=inward;
     }
     const F magnitude=ee::abs(bank);
     const F shifted=magnitude<=margin?F{}:(bank>F{}?bank-margin:bank+margin)*f(.5f);
     const F hang=length_setting(form,10);
-    put(0xcc,{clamp(shifted,-hang,hang),-((bank*bank)*length_setting(form,8)),{}});
-    put(0xc0,{{},f(-2.5f),f(-10)});
+    r.put(0xcc,{clamp(shifted,-hang,hang),-((bank*bank)*length_setting(form,8)),{}});
+    r.put(0xc0,{{},f(-2.5f),f(-10)});
     r.values[0xa0/4]=angle_setting(form,5);
     r.values[0xa4/4]=(angle_setting(form,6)*roll)/quarter_pi;
     r.values[0xa8/4]=angle_setting(form,7)*magnitude+angle_setting(form,9)*(f(1)-magnitude);
@@ -141,8 +129,9 @@ RiderTargets EditorMotion::pose(Skeleton& rider,const BikeRig& rig,const Form& f
         const auto knee=rotate(inverse,rider[i?kRShank:kLShank].pos);
         const F x=hip.x-knee.x,z=hip.z-knee.z;
         const F radius=ee::sqrt(x*x+z*z);
-        const F peg_angle=angle(hip.x,radius,F(rig.pegs[i].x)+(i?margin:-margin));
-        const F actual=angle(hip.x,radius,knee.x);
+        // 382E28. Clamp before the inverse sine, including zero-radius cases.
+        const F peg_angle=fall::bounded_acos(hip.x,radius,F(rig.pegs[i].x)+(i?margin:-margin));
+        const F actual=fall::bounded_acos(hip.x,radius,knee.x);
         const F minimum=clamp(i?actual-peg_angle:peg_angle-actual,F{},half_pi)/half_pi;
         const F ask=(opening*slope)*(i?-roll:roll)+(-base)*slope;
         c.elbow[i]=unit(length_setting(form,1));

@@ -57,6 +57,11 @@ The Mac package may arrive separately.
 
 ## What R-Spec adds
 
+- **[RetroAchievements](docs/GAME.md#retroachievements)** — Earn Casual Mode achievements on the US and European discs.
+- **[Offline events](docs/GAME.md#offline-events)** — Ride a custom sprint or a championship
+  with its own grid, opponents and points table.
+- **[Race display mods](docs/GAME.md#race-display-mods)** — Add lap timing, a radar or a shift gauge.
+  Offline camera mods can follow riders in replays or adjust your view as you ride.
 - **[Bike database](docs/GAME.md#r-spec-menu)** — Browse by maker, inspect a bike, choose a paint
   finish and take that combination straight into a race.
 - **[Controls](docs/GAME.md#controls)** — Choose a riding mode and set up steering, braking,
@@ -71,7 +76,7 @@ The Mac package may arrive separately.
 - **[Replays](docs/GAME.md#native-replays-and-ghosts)** — Watch a ride in Replay Theater, race a ghost,
   record video or [compare frame times](docs/GAME.md#replay-benchmarks) on the same lap.
 
-[First-release notes](RELEASE.md) · [Graphics benchmark](docs/GAME.md#performance-benchmark)
+[Release notes](RELEASE.md) · [Graphics benchmark](docs/GAME.md#performance-benchmark)
 
 ## Discs
 
@@ -83,8 +88,8 @@ The Mac package may arrive separately.
 
 All three releases have 40 License School tests. The counts above follow the playable menus.
 
-**Online riders need the same build and disc release.** European players can choose different
-languages. Public 0.1.0 uses protocol 8. If you have an earlier 0.1.0 playtest, update before joining.
+**Online riders need the same disc release.** European players can choose different languages.
+Everyone in a 0.2 lobby needs TT 0.2.x. For LAN or direct joins, use the same full version.
 
 ## How it works
 

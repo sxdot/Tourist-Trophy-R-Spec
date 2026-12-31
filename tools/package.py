@@ -34,22 +34,44 @@ def revisions():
     return result
 
 
+def add_tree(bundle, command):
+    # Read each file while git archive writes it. The tar end marker can
+    # precede the last block of padding, so drain stdout before waiting.
+    with subprocess.Popen(command, stdout=subprocess.PIPE) as proc:
+        with tarfile.open(fileobj=proc.stdout, mode="r|") as source:
+            for member in source:
+                if not member.isdir():
+                    bundle.addfile(member, source.extractfile(member) if member.isfile() else None)
+        while proc.stdout.read(64 * 1024):
+            pass
+        if proc.wait():
+            raise subprocess.CalledProcessError(proc.returncode, command)
+
+
 def source_bundle(name, commits):
     archive = DIST / (name + ".tar.gz")
-    with tarfile.open(archive, "w:gz") as bundle:
-        for label, path in TREES.items():
-            prefix = (Path(name) / path.relative_to(ROOT)).as_posix() + "/"
-            data = subprocess.check_output(["git", "-C", path, "archive", "--format=tar",
-                                            "--prefix=" + prefix, commits[label]])
-            with tarfile.open(fileobj=io.BytesIO(data)) as source:
-                for member in source:
-                    if not member.isdir():
-                        bundle.addfile(member, source.extractfile(member) if member.isfile() else None)
-        data = "".join(f"{label} {sha}\n" for label, sha in commits.items()).encode()
-        manifest = tarfile.TarInfo(name + "/REVISIONS.txt")
-        manifest.size = len(data)
-        bundle.addfile(manifest, io.BytesIO(data))
+    # Publish the file only after all three git processes have succeeded.
+    with tempfile.TemporaryDirectory(dir=DIST) as tmp:
+        staged = Path(tmp) / archive.name
+        with tarfile.open(staged, "w:gz") as bundle:
+            for label, path in TREES.items():
+                prefix = (Path(name) / path.relative_to(ROOT)).as_posix() + "/"
+                add_tree(bundle, ["git", "-C", path, "archive", "--format=tar",
+                                  "--prefix=" + prefix, commits[label]])
+            data = "".join(f"{label} {sha}\n" for label, sha in commits.items()).encode()
+            manifest = tarfile.TarInfo(name + "/REVISIONS.txt")
+            manifest.size = len(data)
+            bundle.addfile(manifest, io.BytesIO(data))
+        staged.replace(archive)
     return archive
+
+
+def sha256(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def mac_app(build, version):
@@ -66,6 +88,10 @@ def mac_app(build, version):
         if not line.strip().startswith(("/System/Library/", "/usr/lib/")):
             raise SystemExit(f"Non-system dependency: {line}")
     return app, binary
+
+
+def stage_launcher(folder):
+    shutil.copy2(ROOT / "packaging/recomplauncher.json", folder)
 
 
 def desktop_bundle(build, version, commits, staging, xr):
@@ -117,7 +143,7 @@ def desktop_bundle(build, version, commits, staging, xr):
             shutil.copy2(loader, folder / "lib/libopenxr_loader.so.1")
     if xr:
         shutil.copy2(TREES["GT3"] / "third_party/openxr/LICENSE", folder / "LICENSE-OpenXR.txt")
-    shutil.copy2(ROOT / "packaging/recomplauncher.json", folder)
+    stage_launcher(folder)
     # Keep the README logo available when reading the extracted guide offline.
     (folder / "packaging").mkdir()
     shutil.copy2(ROOT / "packaging/logo.webp", folder / "packaging")
@@ -192,7 +218,7 @@ def main():
         if args.source:
             archives.append(source_bundle(f"tt-rspec-{version}-source", commits))
         for archive in archives:
-            digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+            digest = sha256(archive)
             checksum = f"{digest}  {archive.name}\n"
             (DIST / (archive.name + ".sha256")).write_text(checksum, encoding="ascii")
             print(checksum, end="")

@@ -23,7 +23,6 @@ unsigned touching_count(const CornerFlags& flags) {
 
 namespace contacts {
 bool detect_corners(const Body& body, CornerFlags& flags, const Plane& plane) {
-    bool found = false;
     int deepest = -1;
     // The bound starts at 3C23D70A (0.01). The first qualifying corner is
     // taken unconditionally (3340C8 → 3340E0) and later ones only when
@@ -35,20 +34,15 @@ bool detect_corners(const Body& body, CornerFlags& flags, const Plane& plane) {
         const auto speed = ee::abs(dot(rotate(body.rotation, body.point_velocity(corner)), plane.normal));
         const auto push = dot(rotate(body.rotation, body.point_acceleration(corner)), plane.normal);
         if (!(depth <= F{}) || !(push < F{}) || flags.touching[i]) continue;
-        if (speed < f(1)) {
-            found = true;
-            flags.touching[i] = true;
-        }
+        if (speed < f(1)) flags.touching[i] = true;
         if (deepest < 0 || depth < bound) {
             deepest = static_cast<int>(i);
             bound = depth;
         }
     }
-    if (deepest >= 0) {
-        found = true;
-        flags.deepest[static_cast<unsigned>(deepest)] = true;
-    }
-    return found;
+    if (deepest < 0) return false;
+    flags.deepest[static_cast<unsigned>(deepest)] = true;
+    return true;
 }
 
 bool detect_head(const Body& shoulder, Head& head, const Plane& plane) {

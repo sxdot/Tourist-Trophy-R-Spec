@@ -1,6 +1,17 @@
+diff --git a/session.h b/session.h
 --- a/session.h
 +++ b/session.h
-@@ -83,6 +83,10 @@ struct Settings {
+@@ -42,6 +42,9 @@
+ 
+ namespace gt3r::net {
+ 
++// Older TT guests require the settings message to end after tt_strict.
++constexpr u8 kCapTtCourseSource = 0x80;
++
+ struct Player {
+     u8 id = 0;
+     std::string name, car;
+@@ -92,6 +95,11 @@ struct Settings {
      std::vector<CpuCar> cpu;
      u8 cpu_place = 0;
      bool favorites_only = false; // game::CarRules::favorites_only
@@ -8,10 +19,11 @@
 +    u32 tt_revision = 0;
 +    u8 tt_boost = 0, tt_wear = 0;
 +    bool tt_strict = false;
++    gb::Source tt_course_source;
      std::optional<CourseMod> course_mod; // required independently of the mod car rule
  };
-
-@@ -135,6 +139,7 @@ struct Event {
+ 
+@@ -144,6 +152,7 @@ struct Event {
          PackageFailed,// text = package hash, course = reason
          Contact,      // player = who hit target (us; host: also one of our CPU cars): contact (point / impulse on target)
          Flag,         // host: player = suspect, flag (kind, value, reporter)
@@ -19,7 +31,7 @@
          Load,         // load the race: course, laps, grid (player ids, pole first)
          Go,           // the countdown starts at start_at_ms (now_ms() clock; race_start_ms() refines it)
          Finish,       // player finished: time, best
-@@ -144,6 +149,7 @@ struct Event {
+@@ -153,6 +162,7 @@ struct Event {
          Disconnected, // text = reason; the session is closed
      };
      Kind kind = Kind::Roster;
@@ -27,7 +39,7 @@
      std::string text;
      u8 player = 0;
      u8 target = 0; // Contact: the car hit
-@@ -198,6 +204,7 @@ public:
+@@ -208,6 +218,7 @@ public:
      void set_game_tag(std::optional<GameTag> tag) { tag_ = std::move(tag); }
      // This machine's disc (default: a Gran Turismo 3 release); set it before host / join.
      void set_disc(OnlineDisc d) { disc_ = std::move(d); }
@@ -35,34 +47,55 @@
      // Tests: play as a game that supports only `caps` (kCap*; 0 = a game from before them).
      void set_caps(u8 caps) { caps_ = caps; }
      bool via_server() const { return server_.valid(); }
-@@ -272,6 +279,8 @@ public:
+@@ -290,6 +301,8 @@ public:
      void set_cpu_car_info(int k, const Bytes& info);
-
+ 
      // Race.
 +    // TT: redundant controller samples to the host, ordered decisions to all guests.
 +    void send_race_data(ByteSpan data);
      void send_state(const CarSnapshot& s);
      // Host: one of our CPU cars' states (s.player its id), to every client.
      void send_cpu_state(const CarSnapshot& s);
-@@ -364,6 +373,7 @@ private:
+@@ -384,7 +397,7 @@ private:
+     void release_slots(); // host: tells the relay server the race's link slots are free
+     bool direct_pair(u8 a, u8 b) const; // host: both report a link of their own (direct or relayed)
+     Writer roster_msg() const;
+-    Writer settings_msg() const;
++    Writer settings_msg(u8 caps) const;
+     Writer hello_msg(const std::string& name, const std::string& car, u8 paint) const; // a joining client's Hello
+     Player* player_mut(u8 id);
+ 
+@@ -394,7 +407,8 @@ private:
      std::optional<GameTag> tag_;
      const GameVersion& relay_version() const { return tag_ ? this_game_version() : version_; } // requests' header
      OnlineDisc disc_;
+-    u8 caps_ = kCaps; // sent in Hello
 +    int player_limit_ = kMaxPlayers;
-     u8 caps_ = kCaps; // sent in Hello
++    u8 caps_ = kCaps | kCapTtCourseSource; // sent in Hello
      std::optional<UpdateRequired> update_required_;
      // Receive thread: datagrams are read and timestamped the moment they arrive (not when the
+     // game loop next polls), so round trips and clock offsets measure the network only.
+diff --git a/session.cpp b/session.cpp
 --- a/session.cpp
 +++ b/session.cpp
-@@ -106,6 +106,7 @@ const char kMagic[4] = {'G', 'T', '3', 'N'};
+@@ -116,6 +116,7 @@ const char kMagic[4] = {'G', 'T', '3', 'N'};
  const char kPunchMagic[4] = {'G', 'T', '3', 'P'};
-
+ 
  // Message types only used between sessions (not part of protocol.h's public list).
 +constexpr u8 kMsgRaceData = 41; // a game's own in-race protocol
  constexpr u8 kMsgLink = 40; // C->H u8 peer, u8 up: our direct link to that client
-
+ 
  } // namespace
-@@ -500,6 +501,10 @@ Writer Session::settings_msg() const {
+@@ -484,7 +485,7 @@ Writer Session::roster_msg() const {
+     return w;
+ }
+ 
+-Writer Session::settings_msg() const {
++Writer Session::settings_msg(u8 caps) const {
+     Writer w;
+     w.u8_(u8(Msg::Settings));
+     w.str(settings_.course);
+@@ -516,6 +517,14 @@ Writer Session::settings_msg() const {
          w.u32_(mod->size);
          w.str(mod->name);
      }
@@ -70,10 +103,14 @@
 +    w.u8_(settings_.tt_boost);
 +    w.u8_(settings_.tt_wear);
 +    w.u8_(u8(settings_.tt_strict));
++    if ((caps & kCapTtCourseSource) && settings_.course_mod && settings_.tt_course_source) {
++        w.u32_(settings_.tt_course_source.submission);
++        w.u32_(settings_.tt_course_source.file);
++    }
      return w;
  }
-
-@@ -1183,6 +1188,19 @@ void Session::handle(Conn& c, ByteSpan msg, double arrived) {
+ 
+@@ -1262,6 +1271,19 @@ void Session::handle(Conn& c, ByteSpan msg, double arrived) {
      Msg type = Msg(raw);
      if (!r.ok()) return;
      const double t_now = now();
@@ -93,7 +130,7 @@
      switch (type) {
      case Msg::Ping: { // NTP-style: echo its send time, with when it arrived and when we answer
          double t0 = r.f64_();
-@@ -1296,7 +1314,7 @@ void Session::handle(Conn& c, ByteSpan msg, double arrived) {
+@@ -1388,7 +1410,7 @@ void Session::handle(Conn& c, ByteSpan msg, double arrived) {
              else if (!server_.valid() && compare_core(theirs, version_) != 0) reject = version_mismatch(theirs, version_);
              else if (disc.id != disc_.id) reject = disc_mismatch(disc_, disc);
              else if (phase_ != Phase::Lobby) reject = "a race is running";
@@ -102,7 +139,16 @@
              if (!reject.empty()) {
                  Writer w;
                  w.u8_(u8(Msg::Reject));
-@@ -1596,7 +1614,13 @@ void Session::handle(Conn& c, ByteSpan msg, double arrived) {
+@@ -1420,7 +1442,7 @@ void Session::handle(Conn& c, ByteSpan msg, double arrived) {
+             send_reliable(c, w);
+             for (const auto& [pid, sources] : package_sources_)
+                 if (!sources.empty()) send_reliable(c, source_message(pid, sources));
+-            send_reliable(c, settings_msg());
++            send_reliable(c, settings_msg(caps));
+             for (const auto& [pid, info] : car_info_) send_car_info(&c, pid, info);
+             roster_dirty_ = true;
+             LOG_INFO("Online: %s joined from %s as player %u", p.name.c_str(), c.addr.to_string().c_str(), unsigned(id));
+@@ -1701,7 +1723,17 @@ void Session::handle(Conn& c, ByteSpan msg, double arrived) {
                  return drop(c, "invalid course download");
              s.course_mod = std::move(mod);
          }
@@ -111,16 +157,32 @@
 +        s.tt_boost = r.u8_();
 +        s.tt_wear = r.u8_();
 +        const u8 strict = r.u8_();
++        if (s.course_mod && (caps_ & kCapTtCourseSource) && r.remaining()) {
++            s.tt_course_source = {int(r.u32_()), int(r.u32_())};
++            if (!s.tt_course_source) return drop(c, "invalid course source");
++        }
 +        if (!r.ok() || !r.at_end() || s.tt_boost > 2 || s.tt_wear > 2 || strict > 1)
 +            return drop(c, "invalid lobby settings");
 +        s.tt_strict = strict != 0;
          if (s.course_mod != settings_.course_mod || s.course != settings_.course) {
              if (settings_.course_mod) downloads_.erase(settings_.course_mod->hash);
              course_confirmed_ = false;
-@@ -1963,6 +1987,23 @@ void Session::lobby() {
-
+@@ -1926,7 +1958,10 @@ void Session::set_settings(const Settings& s) {
+     settings_ = s;
+     if (settings_.hud_overlays > HudPolicy::Full) settings_.hud_overlays = HudPolicy::Off;
+     settings_.laps = std::clamp(s.laps, 1, 99);
+-    broadcast_reliable(settings_msg());
++    for (auto& c : conns_) {
++        if (c->peer || c->player < 0 || c->close_at != 0) continue;
++        if (const auto* p = player(u8(c->player))) send_reliable(*c, settings_msg(p->caps));
++    }
+ }
+ 
+ void Session::confirm_course(const std::string& hash) {
+@@ -2100,6 +2135,23 @@ void Session::lobby() {
+ 
  // --- race ---
-
+ 
 +void Session::send_race_data(ByteSpan data) {
 +    if (!joined() || phase_ != Phase::Racing || data.empty() || data.size() > 320) return;
 +    Writer w;

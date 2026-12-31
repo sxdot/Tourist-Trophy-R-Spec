@@ -23,33 +23,29 @@ std::string initial_language(App& app) {
     return info.language;
 }
 
+// Reading the catalog takes longer than any other part of opening a page. The
+// app keeps it with the database it came from, so only the first page waits.
 static std::shared_ptr<Catalog> shared_catalog(App& app, const std::string& language) {
-    static std::weak_ptr<Catalog> previous;
-    static const Disc* disc = nullptr;
-    static u32 mods = 0;
     auto* db = app.db();
-    if (!db || !app.vfs()) throw FormatError("Unable to load the TT database");
-    if (disc == app.disc() && mods == app.mods_generation()) {
-        if (auto c = previous.lock()) {
-            // The European boot script can change languages after mounting.
-            // Menu and Card already refer to these two objects. Keep their
-            // addresses stable and finish both loads before switching.
-            if (language != c->events.language && c->events.release.supports(language)) {
-                auto* vfs = app.vfs();
-                db::SpecDb names([vfs](const std::string& p){return vfs->read(p);},
-                                 [vfs](const std::string& p){return vfs->list_dir(p);},db::names_language(language));
-                Catalog localized(names,*vfs);
-                *db = std::move(names);
-                *c = std::move(localized);
-                if (trace_ui()) LOG_INFO("TT language %s", c->events.language.c_str());
-            }
-            return c;
-        }
+    auto* vfs = app.vfs();
+    if (!db || !vfs) throw FormatError("Unable to load the TT database");
+    auto& c = app.catalog();
+    // Courses read again under an open page leave its bikes as they were. Read everything once the page has closed.
+    if (c && c->courses_only && c.use_count() == 1) c.reset();
+    if (!c) {
+        c = std::make_shared<Catalog>(*db, *vfs);
+        if (trace_ui()) LOG_INFO("TT catalog %s bikes=%zu tracks=%zu", c->events.language.c_str(), c->bikes.size(), c->tracks.size());
+    } else if (language != c->events.language && c->events.release.supports(language)) {
+        // The European boot script can change languages after mounting.
+        // Menu and Card already refer to these two objects. Keep their
+        // addresses stable and finish both loads before switching.
+        db::SpecDb names([vfs](const std::string& p){return vfs->read(p);},
+                         [vfs](const std::string& p){return vfs->list_dir(p);},db::names_language(language));
+        Catalog localized(names,*vfs);
+        *db = std::move(names);
+        *c = std::move(localized);
+        if (trace_ui()) LOG_INFO("TT language %s", c->events.language.c_str());
     }
-    auto c = std::make_shared<Catalog>(*db,*app.vfs());
-    disc = app.disc();
-    mods = app.mods_generation();
-    previous = c;
     return c;
 }
 
@@ -66,6 +62,7 @@ void rescan_courses(App& app) {
     db::SpecDb updated([vfs](const std::string& p) { return vfs->read(p); },
                        [vfs](const std::string& p) { return vfs->list_dir(p); }, db->language());
     c->read_courses(updated, *vfs);
+    c->courses_only = true;
     *db = std::move(updated);
 }
 

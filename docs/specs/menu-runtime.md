@@ -14,6 +14,12 @@ and initializes its own closet. It keeps those changes separate from the
 rider slot in the parent VM. See [settings ownership](options.md) for the
 controls and display pages that hand off to GT4R.
 
+On touch screens, [disc projects](../../src/game/project.h) ask for the
+menu pad alongside direct taps. The title shortcut moves below any
+controls that occupy its corner. The [race screen](../../src/game/race.cpp)
+switches back to that pad when the result movie takes input, even while
+other riders are finishing.
+
 The [release table](../../src/tt/release.h) distinguishes the game zone
 from the folder and text codes. For example, Europe loads
 `boot/EU_carlist.adc` and `ttmode/TT_EU_carlist.adc`, uses `uk` for sound

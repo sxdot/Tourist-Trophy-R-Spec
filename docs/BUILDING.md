@@ -9,6 +9,63 @@ Install Git, CMake 3.21 or newer and a C++20 compiler. Use the TT project root
 for all commands. TT stages its engine changes in `build/tt-ui` and leaves
 the tracked engine files alone.
 
+Linux builds also need the libcurl development package (`libcurl4-openssl-dev`
+on Ubuntu) for the mod browser and RetroAchievements.
+
+## Updating the shared engines
+
+TT now uses the main GT4 Revisited engine line. Keep the direct GT3 pin
+in sync with the one in GT4. Compare the recorded commits from the TT root
+after running `./tools/configure.sh`.
+
+```sh
+git submodule status engine/gt4r engine/gt3r
+git -C engine/gt4r rev-parse HEAD:engine/gt3r
+git rev-parse HEAD:engine/gt3r
+```
+
+The last two commands should print the same commit. A local engine commit
+must be present in the corresponding submodule clone before configuration.
+For a source bundle, check `REVISIONS.txt` instead.
+
+[Game.cmake](../tools/Game.cmake) stages the patches and extracts shared
+menu and rendering helpers. If a patch fails, compare the old and new
+engine files and update the affected hunks. Keep the application checks
+enabled. In particular, TT uses motorcycle garage records, rider saves,
+bounded `.ttrp` replay reads and cyclic course placement during recovery.
+GT4 supplies the playlist lookup, course reset and sound bank editor.
+
+Check a fresh and an incremental build with `build/ttr --version`. Run the
+[desktop tests](TESTING.md), including `GameTest.test_launcher_catalog`,
+`GameTest.test_replay_playlist` and the [loopback tests](ONLINE.md#testing).
+Check packaging from a clean checkout after committing both pins.
+
+## Cached desktop builds
+
+For a fresh desktop worktree with Ninja and ccache on your PATH, opt into
+compiler caching when configuring. The normal platform flags still apply.
+If you reached the checkout through a symbolic link such as `/tmp` on macOS,
+run `cd -P .` first. This keeps CMake and ccache on the same physical path.
+
+```sh
+./tools/configure.sh -G Ninja -DTTR_CCACHE=ON
+cmake --build build --target ttr tt_ride_test -j 8
+```
+
+Use a recent ccache (tested with 4.14.4). The first build populates the
+cache. A new worktree using the same compiler, options and cache directory
+can reuse unchanged objects from TT and both engines. Every checkout keeps
+its own build directory and generated overlays. Fetching sources, applying
+overlays and linking still run locally.
+
+With caching on, the engine builds the fetched SDL and glslang without
+precompiled headers, because those block reuse of their objects. This makes
+the first build slower. Builds without the option keep them.
+
+Repeat just the build command after a source edit. If an existing build
+uses another generator, keep that generator. To disable the option on a
+configured tree, run `./tools/configure.sh -DTTR_CCACHE=OFF`.
+
 ## macOS
 
 On Apple Silicon, install the [GT4R build dependencies](https://github.com/matt-pulsipher/GT4-revisited/blob/master/docs/BUILDING.md).

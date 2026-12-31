@@ -1,4 +1,6 @@
 #include "tt/bike_session.h"
+#include "tt/bike_recovery.h"
+#include "tt/step_record.h"
 #include "tt/bike_body.h"
 #include "tt/bike_events.h"
 #include "tt/bike_hull.h"
@@ -55,8 +57,7 @@ void Machine::place(const RoadGround& road,Start at) {
     auto& s=state;
     const auto p=input().params;
     const F speed=ee::min(F(at.speed),p(0x101c));
-    at.speed=speed.host();
-    start.speed=at.speed;
+    start.speed=speed.host();
     s.byte(0x460,at.slot);
     s.byte(0x462,at.manual);
     s.byte(0x463,1);
@@ -130,25 +131,13 @@ void Machine::place(const RoadGround& road,Start at) {
         s.byte(w+0xb2,255);
         s.put(w+0xb8,1);
     }
-    const auto surface=ground(input(),true);
-    for(u32 i=0;i<3;++i)s.put(0x30+4*i,surface.position[i]);
-    matrix(0x3c,surface.basis);
-    s.put(0x594,surface.pitch);
-    s.put(0x598,surface.bank);
-    s.put(0x588,surface.pitch+gt4r::race::posture::atan2(p(0x40)-p(0x44),p(0x18)));
-    s.put(0x58c,surface.bank);
-    matrix(0xc,axes(s(0x588),s(0x58c),s(0x590)));
+    settle(*this);
     // 2E6FE0 -> 2EC7F8 / 2EC9C0. Seed the camera filters from
     // the settled bike before any feedback or vibration calculations.
     view.put(0xc,s(0x588));
     view.put(0x18,s(0x588)-s(0x594));
     view.put(0x2c,s(0x58c)*rules->tuning(0x2e58));
     feedback.byte(2,128);
-    s.put(8,s(0x38)+p(0x3c)/s(0x2c));
-    for (u32 i=0;i<2;++i) {
-        const auto h=hub_offset(input(),i);
-        for(u32 k=0;k<3;++k)s.put(wheel_offset(i)+0xc+4*k,h[k]);
-    }
     for(u32 k=0;k<3;++k)s.put(0x638+4*k,s(0x30+4*k));
     s.number(0x644,s.read().word(0x4c8));
     s.byte(0x540,1);
@@ -338,7 +327,8 @@ void Machine::plan(const DriverFrame& x,unsigned kind) {
     const bool parked=s.bytes[0x487]==8 && !s.bytes[0x4dc];
     if(parked)s.put(0x534,0);
     const RaceDriver frame{b,profile.read(),x.lines,x.elapsed,0,false,event_setup && wear,
-                           x.front,x.rear,0,x.leader_speed,x.leader_contact};
+                           x.front,x.rear,0,x.leader_speed,x.leader_contact,false,
+                           event_driver==gt3r::rules::Driving{}?nullptr:&event_driver,&x.road};
     auto z=parked?idle_driver(frame):decide(frame);
     s.bytes=std::move(z.state);
     d.bytes=std::move(z.driver);
@@ -587,7 +577,7 @@ void Field::each(const std::function<void(size_t)>& work) const {
     for(const auto& e:failed)if(e)std::rethrow_exception(e);
 }
 
-void Field::tick(std::span<const PadFrame> frames) {
+void Field::tick(std::span<const PadFrame> frames,StepRecord* record) {
     if(frames.size()!=bikes.size() || bodies.size()!=bikes.size()) throw gt3r::FormatError("Incomplete race inputs");
     // 2F24E4 finishes 2EC158 for the whole grid before the later
     // force passes change F+55C. A following driver reads that earlier
@@ -601,13 +591,22 @@ void Field::tick(std::span<const PadFrame> frames) {
         const auto& body=bodies[i];
         DriverFrame x{lines,ground,int(steps*50/3),body.front!=0,body.rear!=0,{},{}};
         if(id<bikes.size()) x.leader_speed=speed[id],x.leader_contact=contact[id];
-        b.prepare(frames[i],length,lines.has(b.driver.bytes[0x1c])?&x:nullptr);
+        const auto run=[&] {b.prepare(frames[i],length,lines.has(b.driver.bytes[0x1c])?&x:nullptr);};
+        if(record) {
+            auto& seat=record->seats[i];
+            StepRecord::Request request{{},x.elapsed,x.front,x.rear,x.leader_speed.bits,x.leader_contact.bits};
+            frames[i].to_bytes(request.pad.data());
+            const bool same=record->filled && request==seat.request;
+            seat.request=request;
+            record->bike(seat.forces,b,same,run);
+        } else run();
     });
     integrate();
     near();
     each([&](size_t i) {
         auto& b=bikes[i];
-        b.track(ground);
+        if(record)record->bike(record->seats[i].wheels,b,true,[&] {b.track(ground);});
+        else b.track(ground);
         // 2F29D4 skips the entire station query when wheel 0 missed.
         if (!b.state.bytes[0x750]) b.distance(ground);
     });

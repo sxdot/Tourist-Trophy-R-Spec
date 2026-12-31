@@ -13,9 +13,6 @@ using namespace gt4r::menu;
 using namespace gt4r::script;
 using std::string;
 namespace {
-void put(Bytes& b,size_t at,u32 x) {
-    for(unsigned j=0;j<4;++j)b.at(at+j)=u8(x>>(8*j));
-}
 // MCourseRecord uses a 64-bit COURSE code and ten dated 0x30-byte
 // entries per unit. Preserve the rows the scripts actually edited.
 u64 course_code(u32 id) {return (u64(0x22)<<32)|id;}
@@ -43,10 +40,10 @@ void load_courses(GameState& g,const Progress& p,const Events& book,db::SpecDb& 
         if(unit<0 || top.size()>10)throw FormatError("Invalid course ranking");
         size_t at=unit*kCourseUnit+8;
         for(auto& row:top) {
-            put(g.course_record,at,row.ms);
-            put(g.course_record,at+4,row.date);
-            put(g.course_record,at+8,bikes->id(row.bike).value());
-            put(g.course_record,at+12,0);
+            gt3r::wr32(g.course_record,at,row.ms);
+            gt3r::wr32(g.course_record,at+4,row.date);
+            gt3r::wr32(g.course_record,at+8,bikes->id(row.bike).value());
+            gt3r::wr32(g.course_record,at+12,0);
             at+=0x30;
         }
     }
@@ -95,8 +92,8 @@ void records(GameState& g,const Events& book,const Progress& p) {
         auto& key=book.licenses[index];
         auto write=[&](size_t i,LapTime t){
             size_t at=index*kLicenseUnit+i*0x2c;
-            put(g.license_record,at,t.ms);
-            put(g.license_record,at+4,t.date);
+            gt3r::wr32(g.license_record,at,t.ms);
+            gt3r::wr32(g.license_record,at+4,t.date);
             g.license_record.at(at+8)=t.medal?12-t.medal:13;
         };
         if(auto it=p.rankings.find(key);it!=p.rankings.end()) {

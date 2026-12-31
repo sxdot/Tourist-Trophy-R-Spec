@@ -10,6 +10,11 @@ namespace posture = gt4r::race::posture;
 struct RidingRecord {
     std::array<posture::F, 80> values{};
     posture::F at(gt4r::u32 off) const { return values.at(off / 4); }
+    void put(gt4r::u32 off, posture::V3 v) {
+        values[off / 4] = v.x;
+        values[off / 4 + 1] = v.y;
+        values[off / 4 + 2] = v.z;
+    }
     static RidingRecord read(gt3r::ByteSpan data);
 };
 

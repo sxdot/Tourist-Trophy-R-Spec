@@ -39,6 +39,7 @@ struct Catalog {
     std::vector<CourseEntry> tracks;
     std::vector<size_t> circuits;
     std::map<std::string,std::string> enemy_bikes;
+    bool courses_only=false; // the bikes are older than the courses (rescan_courses)
     size_t bike(const std::string& name) const;
     size_t track(const std::string& name) const;
     std::vector<size_t> opponents(size_t player, int count) const;
@@ -46,6 +47,8 @@ struct Catalog {
 
 gt3r::Bytes required(gt3r::Vfs&, const std::string& path);
 Motorcycle painted_bike(gt3r::Vfs&,gt3r::ByteSpan file,gt3r::ByteSpan colors,int paint,int lod=0,int number=-1,bool frame_alpha=false);
+std::vector<Motorcycle> painted_levels(gt3r::Vfs&,gt3r::ByteSpan file,gt3r::ByteSpan colors,int paint,int first,int count,
+                                       int number=-1,bool frame_alpha=false);
 Motorcycle motorcycle(gt3r::Vfs&, const Bike&, int paint, bool showroom, bool frame_alpha = false);
 std::string compact_name(std::string name);
 
@@ -61,6 +64,7 @@ struct Ride : RidePlan {
     std::shared_ptr<const gt4r::photo::film::Film> develop;
     std::optional<gt4r::menu::GameSettings> settings;
     std::vector<int> series_points; // +5454 at race entry, indexed by rider
+    std::vector<int> points_by_place; // empty uses TT's own points table
     std::function<tour::Award(const tour::Finish&)> record;
     std::function<void(std::shared_ptr<const RideLog>,bool)> keep;
     std::function<void(const std::vector<gt3r::s64>&)> qualify;

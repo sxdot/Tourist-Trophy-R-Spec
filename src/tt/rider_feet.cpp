@@ -60,7 +60,7 @@ void DirtFeet::observe(const Skeleton& s) {
         const auto& thigh=s[i?kRThigh:kLThigh];
         auto& l=leg[i];
         l.tip=bone_end(s[i?kRFoot:kLFoot]);
-        l.direction=rotate(thigh.q,thigh.vec)*thigh.inv;
+        l.direction=bone_direction(thigh);
         l.thigh=thigh.len;
         l.shank=s[i?kRShank:kLShank].len;
     }

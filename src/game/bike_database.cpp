@@ -281,7 +281,7 @@ public:
             shown_paint = paint[*index];
             show(*index);
         }
-        catalog.draw(ui, sheet);
+        catalog.draw(ui, sheet, &app.overlays);
         finishes.draw(ui);
     }
 };

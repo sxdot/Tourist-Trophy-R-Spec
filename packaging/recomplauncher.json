@@ -458,6 +458,14 @@
     "{data}/config.ini",
     "{data}/gt4r-options.txt"
   ],
+  "retroachievements": true,
+  "mods": {
+    "loader": "folder",
+    "starts_with": [
+      "mod.ini", "files", "bikes", "makers", "courses", "events",
+      "textures", "liveries", "wheels", "shaders", "replacements"
+    ]
+  },
   "folders": {
     "saves": [
       {

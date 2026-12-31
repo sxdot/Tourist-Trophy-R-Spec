@@ -14,7 +14,6 @@ namespace {
 using render::Vec3;
 using render::Mat4;
 using Focus=menu::JpegPicture::Focus;
-using Frame=gt4r::photo::film::Frame;
 using Mat=render::Mat4;
 using tt::motion::Fields;
 Vec3 position(const Fields& state){return {state.get(0x7f0),state.get(0x7f4),state.get(0x7f8)};}

@@ -80,7 +80,7 @@ Let `r = 3F3504F3`, `a = rotate(q0,(r,r,+0))`, `b = rotate(q0,(r,−r,+0))`,
 | `0 ≤ da` and `0 ≤ db` | right arm, right leg |
 | `0 ≤ da` and `db < 0` | left arm, right arm |
 | `da < 0` and `db < 0` | left arm, left leg |
-| otherwise (NaN included) | left leg if `D[10D4] == 2`, else right leg |
+| otherwise (`da < 0` and `0 ≤ db`) | left leg if `D[10D4] == 2`, else right leg |
 
 ### Arms
 

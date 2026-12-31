@@ -80,6 +80,17 @@ struct TestBoard {
 // updated order, then follow the riders still on the course. Only
 // finished rows are latched. A rider can leave while a row is live.
 inline void update_results(gt4r::race::ResultBoard& board,const Session& session) {
+    // A later finisher can beat the provisional winner on corrected time.
+    // Rebuild all fixed rows in order so every gap uses the new leader.
+    if(session.rules.behavior) {
+        for(size_t row=0;row<board.rows().size();++row) {
+            const auto& prev=board.rows()[row];
+            if(prev.fixed && prev.car!=session.rank.order[row]) {
+                board.reset_finishes();
+                break;
+            }
+        }
+    }
     std::array<size_t,kMaxField> order{};
     for(size_t row=0;row<session.entries.size();++row) {
         const auto i=order.at(row)=session.rank.order[row];

@@ -138,8 +138,10 @@ void detector_record() {
           "Bounds of the active points grown by the largest active radius");
     check(d.hit[0] && !d.hit[1] && !d.hit[2], "Only active probes are tested");
     const auto plane = d.plane[0];
-    const auto empty = d.box(0);
-    check(exact(empty.x0, 0) && exact(empty.x1, 0) && exact(empty.z0, 0) && exact(empty.z1, 0),
+    Detector start;
+    start.from[0] = p(2, -3);
+    const auto empty = start.box(0);
+    check(exact(empty.x0, 2) && exact(empty.x1, 2) && exact(empty.z0, -3) && exact(empty.z1, -3),
           "With no probes the box is from[0]");
     d.clear();
     check(!d.hit[0] && d.time[0].bits == 0, "338D18 clears hit and time");

@@ -105,14 +105,10 @@ KneeLegControl knee_control(KneeSpread& s, int leg, const KneeInput& in) {
                 } else {
                     // 3B6CD8..3B6CE4: freeze.
                     c.arm = KneeArm::hold;
-                    acc = kZero;
                     v = kZero;
                 }
             } else {
                 c.arm = KneeArm::relax;                     // 3B6D20..3B6D58
-                c.stiffness = kStiff;
-                c.damping = kStiffDamping;
-                c.goal = kZero;
                 acc = acc + (c.goal - x) * c.stiffness;
             }
         }
@@ -122,7 +118,6 @@ KneeLegControl knee_control(KneeSpread& s, int leg, const KneeInput& in) {
         acc = acc + (c.goal - x) * c.stiffness;
     } else {
         c.arm = KneeArm::release;                           // 3B6D3C..3B6D58 with f22 = 0, slot rate
-        c.goal = kZero;
         acc = acc + (c.goal - x) * c.stiffness;
     }
     c.acceleration = acc;

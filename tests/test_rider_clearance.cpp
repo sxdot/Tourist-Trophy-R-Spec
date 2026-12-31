@@ -7,6 +7,7 @@
 
 #include <cmath>
 #include <iostream>
+#include <numbers>
 #include <stdexcept>
 #include <vector>
 
@@ -60,7 +61,7 @@ void reach_geometry() {
     check(near(r.torso, torso) && near(r.arm, arm), "torso and arm are the summed bones");
     check(near(r.cosine, c) && near(r.sine, s), "cosine rule at the seat");
     check(near(r.pitch, std::asin(arg), 2e-5), "J+1E8 = asin((|dz|/r)c − (|dy|/r)s)");
-    check(near(r.limit, std::atan2(-dz, dy) - M_PI / 9, 2e-5), "J+1EC = atan2(−dz, dy) − π/9");
+    check(near(r.limit, std::atan2(-dz, dy) - std::numbers::pi / 9, 2e-5), "J+1EC = atan2(−dz, dy) − π/9");
     check(near(r.offset.x, (-0.32 + 0.30) * 0.5), "offset x is stored, unused");
     // Bit-level order of the two sums (left to right, in call order).
     check(same(r.torso, ((in.pelvis + in.lower_spine) + in.middle_spine) + in.scapula), "torso sum order");

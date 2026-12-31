@@ -35,6 +35,7 @@
 #include "gt4r/race/race_flow.h"
 #include "gt4r/formats/course/course_file.h"
 #include <cmath>
+#include <cstring>
 #include <filesystem>
 #include <iostream>
 
@@ -70,6 +71,22 @@ struct Scripts {
         c.data_dir=dir;
         c.list=[this](const string& path){return v.list_dir(resolve(path));};
         return c;
+    }
+};
+
+// Menu installs callbacks that keep both objects' addresses. Boot the
+// runtime before the menu, then start the boot project and update once.
+struct BootedMenu {
+    Runtime rt;
+    Menu menu;
+    BootedMenu(const Scripts& files,const Runtime::Config& cfg,const Events& book)
+        :rt(files,cfg),menu(boot(rt),book) {
+        rt.start_project("boot");
+        rt.update();
+    }
+    static Runtime& boot(Runtime& rt) {
+        rt.boot();
+        return rt;
     }
 };
 
@@ -128,6 +145,50 @@ struct Page {
         check(scene && scene->groups.at(1).models.at(1)=="/rider/menu/"+code,"Helmet preview "+code);
     }
 };
+
+// A race reads every detail level together. Each must match the level
+// read alone, and use the pictures already decoded for the nearest one.
+void detail_levels(gt3r::Volume& vol,const Events& book) {
+    using M=tt::Motorcycle;
+    size_t bikes=0,shared=0;
+    for(const auto& [label,bike]:book.bikes) {
+        if(bikes++%4)continue;
+        const auto name="car/open/"+bike.model;
+        const auto file=tt::require(vol,name),paint=tt::require(vol,name+".pat");
+        const auto tag=M::plate(file);
+        const auto plate=tag.empty()?Bytes{}:tt::require(vol,tag);
+        const auto together=M::levels(file,paint,0,0,3,plate,true);
+        const auto& near=together[0];
+        for(int lod=1;lod<3;++lod) {
+            const auto& next=together[size_t(lod)];
+            const auto alone=M::read(file,paint,0,lod,plate,true);
+            check(next.tire_meshes==alone.tire_meshes && next.script_state.registers==alone.script_state.registers,
+                  "Motorcycle level state "+label);
+            for(int part=0;part<M::Count;++part) {
+                const auto &a=next.parts[part],&b=alone.parts[part];
+                check(a.meshes.size()==b.meshes.size() && a.textures.size()==b.textures.size(),"Motorcycle level parts "+label);
+                for(size_t i=0;i<a.textures.size();++i)
+                    check(a.textures[i].name==b.textures[i].name && a.textures[i].rgba==b.textures[i].rgba,"Motorcycle level picture "+label);
+                for(size_t i=0;i<a.meshes.size();++i) {
+                    const auto &x=a.meshes[i],&y=b.meshes[i];
+                    check(x.vertices.size()==y.vertices.size() && x.indices==y.indices && x.primitives.size()==y.primitives.size() &&
+                          !std::memcmp(x.vertices.data(),y.vertices.data(),x.vertices.size()*sizeof(x.vertices[0])),
+                          "Motorcycle level mesh "+label);
+                    for(size_t k=0;k<x.primitives.size();++k)
+                        check(x.primitives[k].texture==y.primitives[k].texture && x.primitives[k].flags==y.primitives[k].flags,
+                              "Motorcycle level draw "+label);
+                }
+                // The engine writes a new copy of each cut-out picture (_cutk) for every model.
+                for(const auto& t:a.textures)for(const auto& n:near.parts[part].textures)
+                    if(t.name==n.name && t.rgba==n.rgba && !t.name.ends_with("_cutk")) {
+                        check(t.rgba.data()==n.rgba.data(),"Decoded a motorcycle picture twice "+label);
+                        ++shared;
+                    }
+            }
+        }
+    }
+    check(shared>bikes,"Motorcycle levels share no pictures");
+}
 
 void models(gt3r::Volume& vol,gt4r::db::SpecDb& db,const Events& book) {
     size_t count=0, gears=0,parts=0, scripts=0, gauges=0, forks=0, numbered=0;
@@ -381,11 +442,7 @@ void direct_options(const Scripts& files,const Events& book,const string& dir) {
         seed.save_options();
     }
     for(int port:{0,1}) {
-        Runtime rt(files,cfg);
-        rt.boot();
-        Menu menu(rt,book);
-        rt.start_project("boot");
-        rt.update();
+        auto&& [rt,menu]=BootedMenu(files,cfg,book);
         const auto& g=rt.game();
         auto check_saved=[&] {
             check(g.option_text("game_zone")==book.release.zone,"config-tt region");
@@ -425,11 +482,7 @@ void direct_options(const Scripts& files,const Events& book,const string& dir) {
 // Exercise the same OptionsTiles as the desktop game, including both
 // answers to the script's question and navigation after the grid folds.
 void controller_pages(const Scripts& files,const Events& book,const string& dir) {
-    Runtime rt(files,files.config(dir));
-    rt.boot();
-    Menu menu(rt,book);
-    rt.start_project("boot");
-    rt.update();
+    auto&& [rt,menu]=BootedMenu(files,files.config(dir),book);
     rt.start_project("option");
     Page p{rt};
     OptionsTiles tiles;
@@ -565,11 +618,7 @@ void option_labels(Runtime& rt) {
 // page's keys. Reopen the options file through a new VM before checking
 // the effects. GT4R's two host dialogs are exercised separately.
 void option_changes(const Scripts& files,const Events& book,const string& dir) {
-    Runtime rt(files,files.config(dir));
-    rt.boot();
-    Menu menu(rt,book);
-    rt.start_project("boot");
-    rt.update();
+    auto&& [rt,menu]=BootedMenu(files,files.config(dir),book);
     Page p{rt};
     p.rt.start_project("option");
     p.step(175);
@@ -672,11 +721,7 @@ void arcade_access(const Scripts& files,gt4r::db::SpecDb& db,const Events& book,
     rider.selected=starter;
     rider.garage[starter][0]={};
     const auto first=slots.add(rider);
-    Runtime rt(files,files.config(dir));
-    rt.boot();
-    Menu menu(rt,book);
-    rt.start_project("boot");
-    rt.update();
+    auto&& [rt,menu]=BootedMenu(files,files.config(dir),book);
     auto& g=rt.game();
     check(g.available_cars==book.arcade_start && book.arcade_start.size()==tt::test::counts(book.release).starters && book.starters.size()==6,
           "Boot availability differs from the disc list");
@@ -729,11 +774,7 @@ void arcade_access(const Scripts& files,gt4r::db::SpecDb& db,const Events& book,
 // function and the native race code to decide every stock entry.
 void race_entries(const Scripts& files,const Events& book,const string& dir) {
     using script::Value;
-    Runtime rt(files,files.config(dir));
-    rt.boot();
-    Menu menu(rt,book);
-    rt.start_project("boot");
-    rt.update();
+    auto&& [rt,menu]=BootedMenu(files,files.config(dir),book);
     rt.start_project("ttmode");
     auto& vm=rt.vm();
     const auto check_entry=vm.lookup("TTmodeProject::getViolatedRegulation");
@@ -789,11 +830,7 @@ void garage_history(const Scripts& files,gt4r::db::SpecDb& db,const Events& book
     constexpr int first=GameState::kFirstDay;
     const string labels[]{starter.selected,"yamaha_tmax_rm_05","honda_cbr1000rr_rm_05",starter.selected};
     for(int pass=0;pass<3;++pass) {
-        Runtime rt(files,files.config(dir));
-        rt.boot();
-        Menu menu(rt,book);
-        rt.start_project("boot");
-        rt.update();
+        auto&& [rt,menu]=BootedMenu(files,files.config(dir),book);
         Card card(rt,menu,book,db,dir);
         check(card.resume(),"Read garage history");
         auto& state=rt.game();
@@ -852,11 +889,7 @@ void garage_history(const Scripts& files,gt4r::db::SpecDb& db,const Events& book
 
 void course_records(const Scripts& files,gt4r::db::SpecDb& db,const Events& book,const string& dir) {
     using script::Value;
-    Runtime rt(files,files.config(dir));
-    rt.boot();
-    Menu menu(rt,book);
-    rt.start_project("boot");
-    rt.update();
+    auto&& [rt,menu]=BootedMenu(files,files.config(dir),book);
     Card card(rt,menu,book,db,dir);
     Saves slots(dir,book);
     const string course="tt_tsukuba";
@@ -1280,11 +1313,7 @@ void rider_entry(const Scripts& files,const Events& book,const string& dir) {
 }
 
 void arcade_circles(const Scripts& files,const Events& book,const string& dir) {
-    Runtime rt(files,files.config(dir));
-    rt.boot();
-    Menu menu(rt,book);
-    rt.start_project("boot");
-    rt.update();
+    auto&& [rt,menu]=BootedMenu(files,files.config(dir),book);
     rt.start_project("arcade");
     Page p{rt};
     p.step(96);
@@ -1341,11 +1370,7 @@ void script_tests(const Scripts& files,gt4r::db::SpecDb& db,const Events& book,c
     rider.outfits.fill(rider.gear);
     const auto name=slots.add(rider);
     auto run=[&](auto test,bool reward=false) {
-        Runtime rt(files,files.config(dir));
-        rt.boot();
-        Menu menu(rt,book);
-        rt.start_project("boot");
-        rt.update();
+        auto&& [rt,menu]=BootedMenu(files,files.config(dir),book);
         Card card(rt,menu,book,db,dir);
         check(card.resume(),"Resume TT test rider");
         Page p{rt};
@@ -1798,11 +1823,7 @@ void career(const Scripts& files,gt4r::db::SpecDb& db,const Events& book,const s
     initial.days=2;
     const auto file=saves.add(initial);
     auto podium=[&](const string& name,auto results) {
-        Runtime rt(files,files.config(dir));
-        rt.boot();
-        Menu menu(rt,book);
-        rt.start_project("boot");
-        rt.update();
+        auto&& [rt,menu]=BootedMenu(files,files.config(dir),book);
         Card card(rt,menu,book,db,dir);
         check(card.resume(),"Resume before "+name);
         card.start_event();
@@ -1867,11 +1888,7 @@ void career(const Scripts& files,gt4r::db::SpecDb& db,const Events& book,const s
         // even when qualifying changes the grid.
         const List labels{player,pool.at(3).car,pool.at(4).car,pool.at(5).car};
         for(unsigned round=0;round<2;++round) {
-            Runtime rt(files,files.config(dir));
-            rt.boot();
-            Menu menu(rt,book);
-            rt.start_project("boot");
-            rt.update();
+            auto&& [rt,menu]=BootedMenu(files,files.config(dir),book);
             Card card(rt,menu,book,db,dir);
             check(card.resume(),"Missing championship save");
             if(!round) {
@@ -2046,6 +2063,7 @@ int main(int argc,char** argv)try {
     }
     challenge_turntable();
     models(v,db,book);
+    detail_levels(v,book);
     script_tests(files,db,book,directory.string());
     return 0;
 } catch(const std::exception& e) {

@@ -107,7 +107,7 @@ void Doll::probes(walls::Detector& detector) const {
     detector.radius.back()=head.radius;
 }
 
-ContactHits Doll::integrate(const Scene& scene,const Planes& planes,walls::Detector& detector) {
+void Doll::integrate(const Scene& scene,const Planes& planes,walls::Detector& detector) {
     auto rate=scene.rate;
     rate.step=rate.step/ee::int_to_f(int(substeps));
     const bool test_walls=scene.detail && bool(scene.edges);
@@ -143,7 +143,6 @@ ContactHits Doll::integrate(const Scene& scene,const Planes& planes,walls::Detec
     }
     state_time=state_time+rate.step;
     clock.tick(rate.step);
-    return hits;
 }
 
 namespace {

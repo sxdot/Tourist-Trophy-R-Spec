@@ -84,3 +84,7 @@ compile_commands.json
 # our own menu scripts, compiled (tools/build-menu-projects.sh)
 !/src/rspec/projects/*/*.adc
 !/src/rspec/projects/*/*.mproject
+
+# Optional local RetroAchievements session
+retroachievements.login
+retroachievements.login.tmp

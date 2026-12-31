@@ -1,6 +1,7 @@
+diff --git a/online_lobby.cpp b/online_lobby.cpp
 --- a/online_lobby.cpp
 +++ b/online_lobby.cpp
-@@ -207,7 +207,7 @@
+@@ -219,7 +219,7 @@ void OnlineLobby::lobby_update(MenuInput& m) {
      if (!ns.is_host() && in_lobby() && my_ready()) {
          std::string why = remote_problem();
          if (why.empty())
@@ -9,7 +10,7 @@
          if (!why.empty()) {
              set_my_ready(false);
              status(why, true);
-@@ -963,6 +963,7 @@
+@@ -995,6 +995,7 @@ std::string& OnlineLobby::edit_target() {
      case Edit::Address: return address_;
      case Edit::Name: return name_;
      case Edit::Code: return code_;
@@ -17,7 +18,7 @@
      default: return server_;
      }
  }
-@@ -992,6 +993,10 @@
+@@ -1015,6 +1016,10 @@ void OnlineLobby::end_edit(MenuInput& m, bool keep) {
          clean_name(name_);
          if (name_.empty()) name_ = default_name();
      }
@@ -28,7 +29,7 @@
      editing_ = false;
      pointer_.clear(); // a right-click can also arrive as Triangle in the same frame
      keyboard_.close();
-@@ -1160,7 +1165,7 @@
+@@ -1267,7 +1272,7 @@ void OnlineLobby::lobby_action(int index, int h, bool cross) {
                  if (ms == ghost_ms_) current = int(options.size());
                  options.push_back(ghost_text(ms));
              }
@@ -37,7 +38,7 @@
          }
          return;
      }
-@@ -1209,7 +1214,7 @@
+@@ -1331,7 +1336,7 @@ void OnlineLobby::lobby_action(int index, int h, bool cross) {
              const bool ready = my_ready();
              std::string why = ready_problem(), not_here = remote_problem();
              if (!ready && !ns.course_ready()) status(ns.course_problem(), true);
@@ -46,9 +47,10 @@
              else if (!ready && !not_here.empty()) status(not_here, true);
              else set_my_ready(!ready);
          }
+diff --git a/online_race_ui.cpp b/online_race_ui.cpp
 --- a/online_race_ui.cpp
 +++ b/online_race_ui.cpp
-@@ -31,15 +31,26 @@
+@@ -31,15 +31,26 @@ OnlineRaceLabel online_race_label(size_t car, const render::Vec3& at, const rend
  
  void draw_online_names(Ui& ui, const std::vector<OnlineRaceCar>& cars, std::vector<OnlineRaceLabel> labels) {
      std::stable_sort(labels.begin(), labels.end(), [](const OnlineRaceLabel& a, const OnlineRaceLabel& b) { return a.distance > b.distance; });
@@ -78,9 +80,10 @@
      }
  }
  
+diff --git a/launcher.cpp b/launcher.cpp
 --- a/launcher.cpp
 +++ b/launcher.cpp
-@@ -152,7 +152,7 @@
+@@ -158,7 +158,7 @@ int Launcher::update(const MenuInput& menu, std::span<const MenuAction> pointer,
          }
      }
      if (result == kQuit) {
@@ -89,7 +92,7 @@
          return kNone;
      }
      if (result != kNone) cancel();
-@@ -179,7 +179,7 @@
+@@ -185,7 +185,7 @@ void Launcher::render(Ui& ui) {
          if (key == highlight) ui.selection(box, key == pressed_);
          hits_.add(box, key);
      };
@@ -98,7 +101,7 @@
      float x = s.x + edge, right = s.right() - std::max(2.0f, edge - 12);
      if (developer) {
          const UiRect back{s.x, s.y, 88, cap};
-@@ -193,8 +193,8 @@
+@@ -199,8 +199,8 @@ void Launcher::render(Ui& ui) {
          const float name_w = Ui::measure(title, name, FontFace::Title);
          ui.label({x, s.y, name_w + 2, cap}, title, name, p.ink, 0, FontFace::Title);
          x += name_w + 5;
@@ -109,11 +112,12 @@
          x += suffix + 12;
          if (quit) {
              right -= 62;
+diff --git a/online_lobby.h b/online_lobby.h
 --- a/online_lobby.h
 +++ b/online_lobby.h
-@@ -320,11 +320,12 @@
-     int course_sel_ = 0, laps_ = 2;
+@@ -343,11 +343,12 @@ protected:
      u16 ghost_ms_ = 150;
+     net::HudPolicy hud_overlays_ = net::HudPolicy::Off; // this machine's host preference
      std::string name_, address_, server_, code_;
 +    std::string lobby_name_; // the host's lobby in the public list ("": by the host's name)
      u16 port_ = net::kDefaultPort;

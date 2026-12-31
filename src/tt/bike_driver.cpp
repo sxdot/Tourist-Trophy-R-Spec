@@ -156,19 +156,6 @@ BankRequest aim_bank(const Input& b,F yaw) {
     return {limit(-stick,-one,one),ratio,stick};
 }
 
-// 2EEFB8. Gear zero has its own mass-based reverse speed controller.
-F hold_speed(const Input& b,F speed) {
-    const auto s=b.state,p=b.params;
-    const F sum=s(0x508)+s(0x50c);
-    if (sum<=zero) return one;
-    const unsigned gear=s.byte(0x540);
-    const F error=(gear?s(0x55c):-s(0x55c))-(speed+F::raw(0x3e0e38e3));
-    const F ratio=p(0x2a8+gear*4);
-    const F target=gear?(s(0x5d8)+s(0x50c)*ratio)/(sum*ratio)-error/k5
-                         :s(0x5d8)/(-p(0x48)*F::raw(0x401ccccc))-error/k10;
-    return limit(target,zero,one);
-}
-
 // 3146C8 is shared by the initial speed setter and the shift cue.
 int gear_for_speed(const Input& b,F wanted) {
     const auto s=b.state,h=b.hit,p=b.params;
@@ -253,6 +240,10 @@ struct Driver {
         out.state.assign(s.data.begin(),s.data.end());
     }
     bool cpu() const {return control==1 || control==2;}
+    F corner_target(F speed) const {
+        if(!race.event_driver || line==3 || line==4 || speed==p(0x101c) || race.event_driver->speed==100)return speed;
+        return speed*F(float(race.event_driver->speed)/100.f);
+    }
     void put(u32 i,F f){gt3r::wr32(out.driver,i,f.bits);}
     void sh(u32 i,int n){gt3r::write_le(out.driver,i,u16(n));}
     void set(u32 i,F f){gt3r::wr32(out.state,i,f.bits);}
@@ -354,7 +345,7 @@ void Driver::shift(const ai::LinePoint& q) {
 // The end sentinel survives until the station wraps.
 F Driver::plan() {
     status=0;
-    if (line==4 || points.empty()) return one;
+    if (line==4) return one;
     const int n=int(points.size());
     const F station=s(0x4c4);
     if (!next && station>lap*half) next=n,out.advanced=true;
@@ -369,8 +360,9 @@ F Driver::plan() {
         shift(q);
     }
     F share=one;
+    const F approach=corner_target(future);
     if (mode==3 || mode==4) status=2;
-    else if (out.driver[0x1f] && future<v) {
+    else if (out.driver[0x1f] && approach<v) {
         out.braking=true;
         F factor=d(0)*variation(control?h(0xbc):one,false);
         if (control==1 && !kind) factor=factor*h(0x70);
@@ -382,17 +374,20 @@ F Driver::plan() {
         if (!(s.byte(0x4d1)&16)) mu=mu*wheel(b,0)(0x50);
         const F extra=q.crest?zero:d(0x74);
         const auto load=[&](F speed){return ((d(0x70)*speed)*speed+one)+extra;};
-        const F decel=(mu*g)*(load(v)+load(future))*half;
+        const F decel=(mu*g)*(load(v)+load(approach))*half;
         const F coeff=std::max(p(0x1068),one/(decel+decel))*(one-ee::sin(F(q.slope)));
-        F length=((v+future)*(v-future))*coeff;
+        F length=((v+approach)*(v-approach))*coeff;
         if (!cpu() && !kind) length+=v;
         length=length*std::max(F::raw(0x3dcccccc),int_to_f(q.brake_adjust)*F::raw(0x3c23d70a)+one);
         if (factor>one) length=length/factor;
+        if(race.event_driver && race.event_driver->braking!=100 && line!=3)
+            length=length*F(float(race.event_driver->braking)/100.f);
         if (cpu() && !race.solo) {
             length+=int_to_f(h.byte(0x6a));
             if (!h.half(0x18) && h(0x44)>zero) {
-                length+=F(10);
-                if (s8(h.byte(0x51))>=0 && race.leader_contact>zero) length+=F(8);
+                const int care=race.event_driver?race.event_driver->care:100;
+                length+=care==100?F(10):F(float(care)*.1f);
+                if (s8(h.byte(0x51))>=0 && race.leader_contact>zero) length+=care==100?F(8):F(float(care)*.08f);
             }
         }
         const F remaining=distance(F(q.x)-s(0),F(q.y)-s(4));
@@ -444,6 +439,23 @@ Driver::XY Driver::target(int k,F& look,F x,F y) const {
         delta={a-x,z-y};
         if (distance(delta.x,delta.y)>=F(5)) break;
         if (i<9) look+=one;
+    }
+    const auto* profile=race.event_driver;
+    if(profile && race.road && (profile->edge || profile->kerbs!=100) && k!=3 && k!=4) {
+        const F dist=distance(delta.x,delta.y);
+        if(dist>one) {
+            const F nx=-delta.y/dist,ny=delta.x/dist;
+            const float offset=gt3r::rules::line_offset(*profile,p(8).host()*.5f,[&](float side) {
+                using gt3r::rules::Surface;
+                gt4r::sim::GroundHit hit;
+                if(!race.road->under({(a+nx*F(side)).host(),height.host(),-(z+ny*F(side)).host()},hit))
+                    return Surface::Outside;
+                const auto m=hit.material;
+                if((hit.flags&1) || (m>=2 && m<=4) || m==6 || m==12)return Surface::Outside;
+                return m==1 || m==10 || m==11?Surface::Kerb:Surface::Road;
+            });
+            if(offset)delta.x+=nx*F(offset),delta.y+=ny*F(offset);
+        }
     }
     return delta;
 }
@@ -546,7 +558,7 @@ void Driver::pedals(int drive,bool slow,F error,F scale) {
     } else {
         if (slow) brake=F::raw(0x3db851eb);
         out.driver[0x20]=0;
-        F aim=current,cap=future;
+        F aim=corner_target(current),cap=corner_target(future);
         int phase=mode;
         if (line==4) {
             aim=cap=k25;
@@ -584,10 +596,8 @@ void Driver::pedals(int drive,bool slow,F error,F scale) {
         } else if (!phase) {
             gas=one;
             ticks=0;
-            if (!points.empty()) {
-                const auto& before=points.at(next?next-1:points.size()-1);
-                if (!before.kind && before.brake_adjust>0) out.driver[0x42]=u8(before.brake_adjust);
-            }
+            const auto& before=points.at(next?next-1:points.size()-1);
+            if (!before.kind && before.brake_adjust>0) out.driver[0x42]=u8(before.brake_adjust);
         } else if (phase==3 || phase==4) {
             control_speed(cap,phase==3?F(-2):-one);
             ticks=phase==3?0:ticks+1;

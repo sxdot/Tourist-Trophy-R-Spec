@@ -4,13 +4,14 @@ from pathlib import Path
 from types import SimpleNamespace
 import struct
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 
 import float_probe as ref
 
 ROOT = Path(__file__).resolve().parents[1]
-HOST = Path(os.environ.get("TTR_FLOAT", ROOT / "build" / "ttfloat"))
+HOST = Path(os.environ.get("TTR_FLOAT", ROOT / "build" / ("ttfloat.exe" if sys.platform == "win32" else "ttfloat")))
 
 
 class FloatProbe(unittest.TestCase):

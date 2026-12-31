@@ -21,6 +21,12 @@ struct ReturnPoint {
 bool return_point(const gt4r::sim::ai::CourseLines& lines, const RoadGround& road,
                   int line, F station, bool one_way, ReturnPoint& out);
 
+// 302AA0 and 2E79D8. Stand the bike on the road below its wheels: the
+// road frame, the body pitch with the ride-height difference, the axes,
+// the height and the hub offsets. 6A8 is left at one. Both placement on
+// the grid (30A5D0) and recovery use it.
+void settle(Machine& bike);
+
 // 2E6FE0. Both 3050F0 (recovery) and 300070 (lap restore) restart
 // the view springs from the current bike pose.
 void reset_view(Machine& bike);

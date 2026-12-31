@@ -107,6 +107,15 @@ void validate_archive_path(string_view path) {
     }
 }
 
+// A file on the disc, checked to lie inside the image.
+gt3r::Iso9660::Entry need(const gt3r::Iso9660& iso, gt3r::File& file, const string& name, const string& missing = {}) {
+    const auto e = iso.find(name);
+    if (!e || e->is_dir) throw FormatError(missing.empty() ? "Missing " + name : missing);
+    const u64 off = iso.offset(*e);
+    if (off > file.size() || e->size > file.size() - off) throw FormatError("Truncated " + name);
+    return *e;
+}
+
 struct VolumeSource {
     bool from_iso = false;
     u64 base = 0;
@@ -124,14 +133,11 @@ VolumeSource open_volume(gt3r::File& file) {
     } else {
         gt3r::Iso9660 iso(file);
         if (iso.volume_bytes() > file.size()) throw FormatError("Truncated disc image");
-        const auto vol = iso.find("TT.VOL");
-        if (!vol || vol->is_dir)
-            throw FormatError("Expected a Tourist Trophy ISO containing TT.VOL or a standalone TT.VOL file");
-        const u64 off = iso.offset(*vol);
-        if (off > file.size() || vol->size > file.size() - off) throw FormatError("Truncated TT.VOL");
+        const auto vol =
+            need(iso, file, "TT.VOL", "Expected a Tourist Trophy ISO containing TT.VOL or a standalone TT.VOL file");
         src.from_iso = true;
-        src.base = off;
-        src.length = vol->size;
+        src.base = iso.offset(vol);
+        src.length = vol.size;
         src.index = ArchiveIndex::read(file, src.base, src.length);
     }
     std::set<string_view> seen;
@@ -234,17 +240,10 @@ int extract_program(gt3r::File& file, const Options& opt) {
     const auto t0 = std::chrono::steady_clock::now();
     gt3r::Iso9660 iso(file);
     if (iso.volume_bytes() > file.size()) throw FormatError("Truncated disc image");
-    auto need = [&](const string& name) {
-        auto e = iso.find(name);
-        if (!e || e->is_dir) throw FormatError("Missing " + name);
-        const u64 off = iso.offset(*e);
-        if (off > file.size() || e->size > file.size() - off) throw FormatError("Truncated " + name);
-        return *e;
-    };
-    const Bytes cnf_bytes = iso.read(need("SYSTEM.CNF"));
+    const Bytes cnf_bytes = iso.read(need(iso, file, "SYSTEM.CNF"));
     const auto cnf = gt3r::IniDocument::parse(string(cnf_bytes.begin(), cnf_bytes.end()));
-    const Bytes boot = iso.read(need(boot_name_from_cnf(cnf)));
-    const Bytes raw = iso.read(need("CORE.TT"));
+    const Bytes boot = iso.read(need(iso, file, boot_name_from_cnf(cnf)));
+    const Bytes raw = iso.read(need(iso, file, "CORE.TT"));
 
     gt3r::CoreImage image;
     if (program_is_plain(raw)) {

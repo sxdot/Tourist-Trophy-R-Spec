@@ -9,6 +9,7 @@ struct ContactPatch {
     bool notify = false;
     int off = 0;
     int pit = 0;
+    bool operator==(const ContactPatch&) const = default;
 };
 // 30A7A8 / 311CC0. Slot 51 gates the bit, never the wheel counts.
 void surface_status(Fields& state, int off, int pit, bool signal_pit);

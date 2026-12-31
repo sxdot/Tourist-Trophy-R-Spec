@@ -1,5 +1,6 @@
 #include "tt/race_session.h"
 #include "tt/race_judge.h"
+#include "tt/step_record.h"
 #include "tt/rider_dimensions.h"
 #include "tt/bike_events.h"
 #include "tt/bike_recovery.h"
@@ -139,7 +140,11 @@ void Rules::set_damage(int damage) {
     set_wear(row);
 }
 
-gt4r::sim::Spec Rules::race_spec(gt4r::sim::Spec bike) const {
+gt4r::sim::Spec Rules::race_spec(gt4r::sim::Spec bike,size_t rider) const {
+    if(behavior && !online && rider<behavior->cars.size()) {
+        const int kg=behavior->cars[rider].ballast_kg;
+        if(kg)bike.set_b(5,std::min(255,kg+int(bike.b(5))));
+    }
     // 2F1D60..78 calls 3A1220 after building the ordinary Spec. The
     // passenger belongs to the event. Nothing changes on the garage sheet.
     if(tandem) {
@@ -308,7 +313,7 @@ Start Session::start(size_t i,int& crossings,bool& behind) const {
         const float step=std::min(spacing,tail/gaps);
         offset=float(int(player)-int(place))*step+std::min(0.f,front-gaps*step);
     }
-    const size_t grid=rules.online?place:i;
+    const size_t grid=rules.online || rules.behavior?place:i;
     if(rules.players>1 || rules.standing) offset=-float(grid)*4;
     float station=rules.start+offset;
     if(rules.line_start && rules.course_start && rules.disqualify && !rules.standing && rules.approach>0) {
@@ -318,7 +323,7 @@ Start Session::start(size_t i,int& crossings,bool& behind) const {
         crossings=grid.crossings;
     } else if(i<practice_distances.size())station=rules.start+practice_distances[i];
     else if(rules.pursuit() && i>0)station=rules.position[i];
-    else if(rules.entry_start && i>0 && rules.position[i])station=rules.start+rules.position[i];
+    else if(rules.entry_start && i>0 && i<rules.position.size() && rules.position[i])station=rules.start+rules.position[i];
     else if(!rules.standing && rules.approach>=0) station-=rules.approach;
     else if(!test && !rules.standing) station-=std::min(field.length*.08f,60.f);
     if(rules.standing && !test) station-=6;
@@ -366,7 +371,6 @@ Start Session::start(size_t i,int& crossings,bool& behind) const {
     }
     if(!handicap && grid<start_grid.size() && (rules.standing || rules.approach<=0)) {
         const auto& g=start_grid[grid];
-        at.point=g.pos;
         // 2F1D8C, 34ADD8, 30B9CC use the same calculation for a
         // section grid and a full-course grid. The mark is the nose.
         const F angle=F(g.heading)+F::raw(0x40490fda);
@@ -384,7 +388,7 @@ Start Session::start(size_t i,int& crossings,bool& behind) const {
     result.heading=at.heading;
     // 2F1428 / 3A48C0. A zero rival byte inherits the player's
     // speed. 30BEE0 converts that integer only once, after selection.
-    const bool rival=i>0 && (rules.pursuit() || (rules.entry_start && rules.position[i]));
+    const bool rival=i>0 && i<rules.position.size() && (rules.pursuit() || (rules.entry_start && rules.position[i]));
     const int kmh=rival && rules.entry_kmh[i]?rules.entry_kmh[i]:rules.speed_kmh;
     if(!rival && rules.standing)result.speed=0;
     else if(!rival && !rules.course_start)result.speed=kmh/3.6f; // legacy local files without course placement
@@ -433,14 +437,26 @@ void Session::place_rider(size_t i) {
 // 2F2960 calls 32EF68 once per rider, after motorcycle motion and before
 // the race callbacks. A wall sweep may cause a fall even if both wheels
 // and the bike body missed. Launch starts on the next rider tick.
-void Session::move_riders() {
+void Session::move_riders(motion::StepRecord* record) {
     if(mounts.empty())return;
     const auto edges=fall::walls::runway_edges(field.walls);
+    // The nearest bike, which only a computer rider looks at.
+    const auto neighbor=[&](const motion::Machine& bike) {
+        motion::StepRecord::Neighbor at{};
+        if(const auto s=bike.state.read();s.byte(0x486)) {
+            const auto other=nearest_bike(field,s.byte(0x460),{s(0x7f0),s(0x7f4),s(0x7f8)});
+            at={other.found,other.position.x.bits,other.position.y.bits,other.position.z.bits};
+        }
+        return at;
+    };
     if(mounts.size()>6 && !rules.tandem) {
         // A rider's step changes that rider alone and reads the field, so a large grid's run side by side. The wall
         // checks, which can start a fall on the bike, follow in order: no rider reads what they write on another's.
         field.each([&](size_t i) {
-            riders[i].advance(field.bikes[i],mounts[i].rig,mounts[i].skeleton,false,&field,&recovery);
+            auto& bike=field.bikes[i];
+            const auto run=[&] {riders[i].advance(bike,mounts[i].rig,mounts[i].skeleton,false,&field,&recovery);};
+            if(record)record->rider(i,bike,riders[i],neighbor(bike),run);
+            else run();
         });
         for(size_t i=0;i<mounts.size();++i)riders[i].check_wall(field.bikes[i],mounts[i].rig,edges);
         return;
@@ -449,8 +465,12 @@ void Session::move_riders() {
         auto& bike=field.bikes[i];
         auto& seat=riders[i];
         const auto& model=mounts[i];
-        seat.advance(bike,model.rig,model.skeleton,false,&field,&recovery);
-        seat.check_wall(bike,model.rig,edges);
+        const auto run=[&] {
+            seat.advance(bike,model.rig,model.skeleton,false,&field,&recovery);
+            seat.check_wall(bike,model.rig,edges);
+        };
+        if(record)record->rider(i,bike,seat,neighbor(bike),run);
+        else run();
         if(rules.tandem) {
             // The second seat uses the driver's updated pose. Only seat
             // zero calls the wall sweep at 32EF68.
@@ -462,6 +482,7 @@ void Session::move_riders() {
 }
 
 void Session::begin(bool demo) {
+    if(rules.online || rules.players!=1 || rules.trial || rules.disqualify)rules.behavior.reset();
     const auto n=field.bikes.size();
     if(n<1 || n>size_t(rules.players>1 && !rules.online?kDiscField:kMaxField) || rules.players<1 || size_t(rules.players)>n)
         throw FormatError("Invalid motorcycle field");
@@ -472,7 +493,7 @@ void Session::begin(bool demo) {
         auto order=rules.places;
         std::sort(order.begin(),order.end());
         if(order.size()!=n || rules.trial || rules.disqualify ||
-           (!rules.online && (rules.standing || rules.players!=1)))
+           (!rules.online && ((rules.standing && !rules.behavior) || rules.players!=1)))
             throw FormatError("Wrong race for a starting order");
         for(size_t i=0;i<n;++i)if(order[i]!=int(i))throw FormatError("Invalid starting order");
     }
@@ -516,6 +537,7 @@ void Session::begin(bool demo) {
         b.event_setup=rules.event_setup;
         b.wear=rules.wear.bytes[0x68]?&rules.wear:nullptr;
         cpu[i]=(demo && !exercise_demo) || int(i)>=rules.players;
+        b.event_driver={};
         const auto category=b.input().params.byte(0x31);
         b.driver_grip=rules.online && int(i)>=rules.players ? rules.online_cpu_grip[i] : rules.grip(category);
         const auto d=rules.driver.read();
@@ -565,7 +587,6 @@ void Session::begin(bool demo) {
             s.byte(0x546,12); // 30BE90 includes the untimed drive to the line
             if(rules.rolling_ticks)s.half(0x5b0,rules.rolling_ticks);
         }
-        e.furthest=e.progress;
         // 30BB14..30BC60. A grid behind the line can begin in the
         // last sector even in a timed section. At the last sector TT
         // rewinds the marker to zero for the next start crossing.
@@ -578,6 +599,9 @@ void Session::begin(bool demo) {
             if(!before_goal && e.station>=field.length*.5f)crossings=0;
             e.sector=0;
         }
+        // A long flying start can begin before the last split. The clock
+        // still needs a Start gate on the first crossing, even in that sector.
+        if(!preset && rules.trial && !e.on_clock)crossings=0;
         s.half(0x4cc,crossings);
         s.byte(0x4ce,e.sector);
         // 30B184..D0 tests the signed start before normalizing it.
@@ -590,7 +614,7 @@ void Session::begin(bool demo) {
         // Free Run and License use the player's event byte. Practice
         // clears both bytes for the player after setup at 3A2274.
         const bool course_speed=!rules.trial && !rules.disqualify && !rules.entry_start;
-        const int kmh=course_speed?rules.speed_kmh:rules.entry_kmh[i];
+        const int kmh=course_speed || i>=rules.entry_kmh.size()?rules.speed_kmh:rules.entry_kmh[i];
         if(rules.course_start && !(rules.practice && !i))b.start_pace(kmh,F(field.length));
         s.number(0x630,0);
         // 3A2610 seeds Free Practice from entry +117C. Its standings
@@ -649,9 +673,6 @@ void Session::checkpoint(size_t i) {
     b.state.half(0x69e,status.ticks);
 }
 
-float Session::progress(size_t i) const {
-    return entries.at(i).progress;
-}
 u32 Session::lap_time(size_t i) const {
     const auto& e=entries.at(i);
     if(e.finished) return e.last;
@@ -753,7 +774,6 @@ void Session::score(size_t i) {
     e.station=r.station.host();
     const float advance=span(e.station,e.previous);
     if(std::abs(advance)<10) e.progress+=advance;
-    e.furthest=std::max(e.furthest,e.progress);
     // 2FBAB4, 3A2584 and 3A3000 pass F+4D3 to 305DD8.
     // A timed rejoin or an active speed cap alone need not reject
     // the lap. Keep the optional host reset out of the EE flags.
@@ -766,7 +786,14 @@ void Session::score(size_t i) {
         s.byte(0x616,d.warning);
     };
     if(e.finished)return direction();
+    if(rules.behavior && !clock.await_line)
+        e.steward.observe(*rules.behavior,int(i),int(elapsed()),s.bytes[0x648]==2 && s.bytes[0x649]!=2,
+                          field.bodies[i].car_hit,false,false);
     auto finish=[&](u32 ms,bool failed){
+        if(rules.behavior && !failed) {
+            e.steward.observe(*rules.behavior,int(i),int(elapsed()),false,false,false,true);
+            ms+=u32(e.steward.seconds(*rules.behavior,int(i)))*1000;
+        }
         e.time=ms;
         e.finished=true;
         e.failed=failed;
@@ -846,7 +873,6 @@ void Session::score(size_t i) {
         e.stamp=gate.ms;
         ++e.laps;
         if(!section) e.progress=field.length*e.laps+e.station;
-        e.previous_best=e.best;
         // 2FBA68 sees the incremented crossing count and the old order.
         // A lapped rider finishes on the next lap after the leader.
         const bool leader_done=!rules.disqualify && !rules.trial && entries[rank.order[0]].finished;
@@ -945,8 +971,7 @@ void SignalBoard::update(const timing::Course& course,motion::Record bike,unsign
     // 33D7A4 asks 2E5E70 for the viewed bike at fraction zero. The
     // stored substep still contributes. 34B0D8 / 5557F8 is lower_bound:
     // a position exactly on a marker has not yet passed that marker.
-    const F t=F{}+bike(0x470);
-    const F station=bike(0x908)*t+bike(0x4c4)*(F(1.f)-t);
+    const F station=timing::Rider::read(bike).distance();
     const auto begin=course.sector.begin();
     const auto n=std::lower_bound(begin,begin+course.sectors,station)-begin;
     if(n && lamps[n-1]<0)lamps[n-1]=(pattern>>(n-1))&1;
@@ -1160,7 +1185,7 @@ bool Session::restore(const Snapshot& s) {
     return true;
 }
 
-void Session::hold(std::span<const PadFrame> frames,int remaining) {
+void Session::hold(std::span<const PadFrame> frames,int remaining,motion::StepRecord* record) {
     if(!rules.standing || done || field.steps || remaining<0)throw FormatError("Invalid start countdown");
     std::array<PadFrame,kMaxField> in{};
     for(size_t i=0;i<field.bikes.size();++i) {
@@ -1175,8 +1200,8 @@ void Session::hold(std::span<const PadFrame> frames,int remaining) {
             bike.driver.byte(0x3f,launch.rising);
         } else if(i<frames.size() && !exercise_demo)in[i]=frames[i];
     }
-    field.tick(std::span(in).first(field.bikes.size()));
-    move_riders();
+    field.tick(std::span(in).first(field.bikes.size()),record);
+    move_riders(record);
     if(rules.pace_mode>=0 && rules.pace_mode<=4) {
         order();
         adjust_pace();
@@ -1185,7 +1210,7 @@ void Session::hold(std::span<const PadFrame> frames,int remaining) {
     ++held_ticks;
 }
 
-void Session::tick(std::span<const PadFrame> frames) {
+void Session::tick(std::span<const PadFrame> frames,motion::StepRecord* record) {
     if(done && !result_step)return;
     // 33C0DC updates the race clock before vf75 runs 2F2140.
     timer.step(field.bikes.front().state.read());
@@ -1206,11 +1231,16 @@ void Session::tick(std::span<const PadFrame> frames) {
         const auto& e=entries[i];
         // 2EC4BC samples the human throttle even on a finish driver.
         // The driver takes over later, after 2EA2D8 has written F+481.
+        if(rules.behavior) {
+            auto& bike=field.bikes[i];
+            bike.event_driver=cpu[i] && !e.finished && bike.state.bytes[0x487]<2
+                ?rules.behavior->profile(int(i),bike.state.get(0x4c4),0):gt3r::rules::Driving{};
+        }
         if(i<frames.size() && !e.crashed && !cpu[i]) in[i]=frames[i];
     }
     if(exercise_demo)in[0]=demonstrate();
-    field.tick(std::span(in).first(entries.size()));
-    move_riders();
+    field.tick(std::span(in).first(entries.size()),record);
+    move_riders(record);
     // 2F298C, between the step and the mode's +70 callback.
     if(timer.ticks()==179)for(auto& bike:field.bikes)bike.time_limit(field.lines);
     if(rules.disqualify)track_limits(field.bikes.front().state,rules.challenge);
@@ -1259,6 +1289,7 @@ void Session::tick(std::span<const PadFrame> frames) {
     // 3A1E78 switches each finisher to the runout driver. Battle
     // continues behind ResultArcade until CB_RACEEXIT posts event 1.
     done=rules.players==1 && entries.front().finished;
+    if(rules.behavior && entries[rank.order[0]].finished)winner=rank.order[0];
     if(rules.players==2 && entries[rank.order[0]].finished)winner=rank.order[0];
     // 37D868 / 37E4E8. Slot zero opens Single. Either slot opens Battle.
     if(!result_step && !rules.trial && (!rules.disqualify || !exercise_demo) &&

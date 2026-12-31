@@ -63,7 +63,7 @@ Plane leaf(const Runway& r,unsigned index,V3 a,V3 b) {
         if (t0<best) {
             best=t0;
             n=n*ee::rsqrt(one,dot(n,n));
-            out={n,-dot(n,u),t0,int(index),int(i)};
+            out={n,-dot(n,u),t0,int(i)};
         }
     }
     return out;
@@ -144,7 +144,6 @@ void sweep(Hull& h,const Input& b,Record prev,Record model,const gt4r::sim::Road
             const F lift=y!=zero?end.y+(d-y*end.y)/y:zero;
             if (d>depth) {
                 depth=d;
-                h.contact=i;
                 arm=p;
                 normal=hit.normal;
                 fraction=hit.fraction;

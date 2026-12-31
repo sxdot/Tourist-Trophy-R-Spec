@@ -1,5 +1,6 @@
 #include "game/project.h"
 #include "game/activity.h"
+#include "game/tt_achievements.h"
 #include "game/display.h"
 #include "game/ride_controls.h"
 #include "gt4r/app/options_tiles.h"
@@ -130,8 +131,9 @@ menu::Runtime& ProjectScreen::configure(App& app) {
         runtime.push_event(menu::object_value(e));
     };
     movies.expand_alpha=[this]{return runtime.movie_expand_alpha;};
-    movies.course_photo=[&app](const std::string& name) {
-        return tt::mods::course_photo(*app.db(),[&app](const std::string& path){return app.vfs()->read(path);},name);
+    movies.other_still=[&app,photo=std::make_shared<std::optional<gt3r::Tex1::Image>>()](const std::string& name) {
+        *photo=tt::mods::course_photo(*app.db(),[&app](const std::string& path){return app.vfs()->read(path);},name);
+        return *photo?&**photo:nullptr;
     };
     drawer.draw_live=[this](const Widget& w,menu::Project* project,const std::string& page,
                            const menu::Rect& at,const SDL_FRect& dst,float opacity){paint(w,project,page,at,dst,opacity);};
@@ -241,6 +243,10 @@ bool ProjectScreen::finish_project() {
 void ProjectScreen::tick() {
     runtime.set_pad(pictures->loading.active() || pictures->table_hidden()?menu::Runtime::Pad{}:menu_runtime_pad(host.menu_pad()));
     runtime.update();
+    if(auto* m=host.achievements.memory()) {
+        tt_menu(*m,db->events,runtime.game(),runtime.project()?runtime.project()->name():"");
+        host.achievements.frame();
+    }
     if(runtime.language()!=db->events.language)library(host,runtime.language());
     pictures->tidy();
     for(auto& line:runtime.log())
@@ -312,7 +318,7 @@ void ProjectScreen::update(App&,double dt) {
             for(auto [button,k]:menu_button_keys())
                 if(!typing && m.pressed(button) && page.allows(k) && !key(k))runtime.key(k);
             if(p.typing_on_)p.typing_.step(runtime);
-            if(!blocked)menu_pointer_frame(host,runtime,boxes,drag,x,scale,page_top*scale);
+            if(!blocked)menu_pointer_actions(host.pointer(),runtime,boxes,drag,x,scale,nullptr,page_top*scale);
             p.tiles.take_accept(runtime);
             const auto tile=p.tiles.take_wanted();
             if(tile!=OptionsTiles::Tile::None)return p.open_setting(tile==OptionsTiles::Tile::Screen);

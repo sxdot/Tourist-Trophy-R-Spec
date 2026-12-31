@@ -1,6 +1,7 @@
 // Synthetic rig words only. Run this test even when no disc is available.
 #include "tt/rider_grips.h"
 
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <stdexcept>

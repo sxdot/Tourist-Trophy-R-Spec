@@ -119,7 +119,6 @@ void pick_bike(const Label& current={}) {
     int now=0;
     const auto& rows=catalog_->bikes;
     for(const auto& b:rows) {
-        if(!events().bikes.contains(b.label))continue;
         ChoicePopup::Item row;
         row.label=b.name;
         row.picture=b.label;
@@ -506,7 +505,6 @@ void build_arcade() {
     heading("Arcade Mode");
     for(const auto& bike:catalog_->bikes) {
         const auto key=bike.label;
-        if(!events().bikes.contains(key))continue;
         if(events().arcade_start.contains(key))info(bike.name,"Starter");
         else choice(bike.name,{"Locked","Available"},state().arcade_unlocks.contains(key),
             [this,key](int v){document_->arcade(key,v!=0);},"Available in Arcade bike selection.").car=key;

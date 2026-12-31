@@ -172,7 +172,11 @@ void disc() {
         check(host.size() == size_t(kNodes), "the program names all twenty nodes");
         for (int n = 0; n < kNodes; ++n) {
             const auto& h = host.at(kNodeNames[n]);
-            for (int k = 0; k < 16; ++k) worst = std::max(worst, std::abs(ee[size_t(n)].m[k].host() - h.m[size_t(k)]));
+            for (int k = 0; k < 16; ++k) {
+                const float difference = std::abs(ee[size_t(n)].m[k].host() - h.m[size_t(k)]);
+                check(std::isfinite(difference), "finite host matrices");
+                worst = std::max(worst, difference);
+            }
             // Rotation rows stay unit length.
             for (int r = 0; r < 3; ++r) {
                 const float x = ee[size_t(n)].m[4 * r].host(), y = ee[size_t(n)].m[4 * r + 1].host(),

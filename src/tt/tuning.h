@@ -20,6 +20,8 @@ struct PartChoices {
     int stock;
     std::vector<int> categories;
 };
+// Display names of the tires fitted to this entry, front then rear. Empty if unavailable.
+std::array<const char*,2> fitted_tires(gt4r::db::SpecDb&,const gt4r::sim::Equipment&);
 // Standard and optional categories listed for this individual bike.
 // The save stores category + 1. Zero leaves the stock part in place.
 std::array<PartChoices,3> part_choices(gt4r::db::SpecDb&,const gt4r::sim::Equipment& stock);

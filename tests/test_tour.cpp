@@ -13,6 +13,7 @@
 #include "tt/race_grid.h"
 #include "base/file.h"
 #include <algorithm>
+#include <chrono>
 #include <iostream>
 #include <numeric>
 
@@ -355,6 +356,16 @@ void test_card_profile(gt4r::db::SpecDb& db,const Events& book) {
     std::cout<<"PS2 rider, garage, rankings, courses, forms and rewards verified\n";
 }
 
+// The launcher asks for one rider. It must be the list's active row,
+// or nothing when that row cannot be read.
+void same_active(const Saves& store) {
+    const auto rows=store.list();
+    const auto row=std::find_if(rows.begin(),rows.end(),[](const Slot& s){return s.active;});
+    const auto rider=store.active_rider();
+    if(row==rows.end() || !row->good)check(!rider,"Active rider without a readable row");
+    else check(rider && rider->name==row->name && rider->encode()==store.load(row->file).encode(),
+               "Active rider differs from the list");
+}
 void editor_prizes(Saves& store,const Events& book) {
     RiderEdit editor(store);
     auto& p=editor.rider;
@@ -745,10 +756,12 @@ void test(const Events& book,const string& dir) {
     if(dir.empty())return;
     Saves store(dir,book);
     check(store.list().empty(),"Use an empty temporary directory");
+    same_active(store);
     const auto slot=store.add(p);
     check(store.load(slot).encode()==data,"Load game");
     auto second=store.add(Progress::fresh(book.release));
     check(store.current()==second && store.list().size()==2,"Multiple saves");
+    same_active(store);
     store.select(slot);
     string tmp=dir+"/export.ttr";
     store.export_game(slot,tmp);
@@ -771,6 +784,7 @@ void test(const Events& book,const string& dir) {
     check(store.list().size()==2 && store.current()==slot,"Remove an inactive rider");
     store.remove(slot);
     check(store.current()==third,"Use the remaining save after deleting the active rider");
+    same_active(store);
     auto reused=store.import_game(tmp);
     check(reused==slot && store.current()==third,"Import into deleted slot changed active rider");
     auto replace=[&](const string& name,const string& value) {
@@ -779,21 +793,38 @@ void test(const Events& book,const string& dir) {
     };
     replace("active",third+"\r\n");
     check(store.current()==third,"Marker written by a text editor");
+    same_active(store);
     replace("active","");
     auto entries=store.list();
     check(entries.size()==2 && entries.front().active && !entries.back().active &&
           store.current()==entries.front().file,"Recover from an empty marker");
-    check(entries.front().when>entries.back().when || entries.front().file<entries.back().file,
-          "Sort equal save times by file");
+    namespace fs=std::filesystem;
+    const string low=std::min(third,reused),high=std::max(third,reused);
+    const auto when=fs::last_write_time(dir+"/riders/"+high);
+    fs::last_write_time(dir+"/riders/"+low,when);
+    entries=store.list();
+    check(entries.front().when==entries.back().when && entries.front().file==low,"Sort equal save times by file");
+    fs::last_write_time(dir+"/riders/"+low,when-std::chrono::seconds(10));
+    entries=store.list();
+    check(entries.front().when>entries.back().when && entries.front().file==high,"Sort newer saves first");
+    same_active(store);
     replace("active","../export.ttr");
     replace(reused,"truncated");
     check(store.current()==third,"Ignore invalid marker and skip damaged fallback");
+    same_active(store);
     rejects([&]{store.select(reused);});
+    // Skip a damaged newest rider, as the list does.
+    std::filesystem::last_write_time(dir+"/riders/"+reused,
+        std::filesystem::last_write_time(dir+"/riders/"+third)+std::chrono::seconds(5));
+    check(store.list().front().file==reused,"Newest rider first");
+    same_active(store);
     replace("active",reused);
     check(store.current()==reused,"Do not silently switch riders for a broken active save");
+    same_active(store);
     store.remove(third);
     store.remove(reused);
     check(store.current().empty() && store.list().empty(),"Empty library");
+    same_active(store);
     check(store.import_game(tmp)==slot && store.current()==slot,"Import into an empty library");
     editor_prizes(store,book);
     // Save Editor. Exercise the same document behind the launcher and
@@ -872,8 +903,11 @@ void test(const Events& book,const string& dir) {
     check(!profile.owns(starter,1) && profile.owns(starter,0),"Remove only the specified paint");
     for(const auto& [label,b]:book.bikes)edit.arcade(label,true);
     check(profile.arcade_unlocks.size()+book.arcade_start.size()==book.bikes.size(),"Arcade availability");
+    auto kit=profile.closet;
+    for(const auto& [id,gear]:book.gear)if(gear.kind>=1 && gear.kind<=6)kit.insert(id);
+    check(kit.size()>profile.closet.size(),"Riding gear left to grant");
     edit.kit();
-    check(!profile.closet.empty() && profile.new_items.empty(),"Grant riding gear");
+    check(profile.closet==kit && profile.new_items.empty(),"Grant riding gear");
     rejects([&]{edit.clothing(profile.gear.suit,false);});
     check(edit.save().empty() && !edit.changed() && !edit.slot().empty(),"New rider");
     const auto name=edit.slot();
@@ -1189,10 +1223,7 @@ int main(int argc,char** argv)try {
     auto image=tt::mount(*file);
     gt3r::Volume v(image,0,image.size(),"TT.VOL");
     auto db=tt::database(v);
-    tt::tour::Events book(db,[&](const string& path)->std::optional<gt3r::Bytes>{
-        if(auto* entry=v.find(path))return v.read(*entry);
-        return {};
-    });
+    tt::tour::Events book(db,tt::volume_reader(v));
     if(card) {
         card_edits(argv[3],argv[4],book,db);
         return 0;

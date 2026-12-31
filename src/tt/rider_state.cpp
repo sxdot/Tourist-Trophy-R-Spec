@@ -54,17 +54,14 @@ void RiderState::place(const motion::Machine& bike,const BikeRig& rig,
     }
     auto& h=riding.history;
     auto& r=riding.pose.values;
-    const auto triple=[&](unsigned i,V3 v) {
-        r[i/4]=v.x;r[i/4+1]=v.y;r[i/4+2]=v.z;
-    };
     h.controls.selected=h.controls.last=s.byte(0x540);
     h.torso.mode=4;
     const auto p=motion.origin=motion.previous_origin={s(0x7f0),s(0x7f4),s(0x7f8)};
     const auto a=motion.angles=motion.previous_angles={s(0x588),s(0x590),-s(0x58c)};
     motion.point=p+rotate(from_euler(a.x,a.y,a.z),base+V3{F{},F(.5f),F{}});
-    triple(0x14,p);
-    triple(0x20,a);
-    triple(0x2c,base);
+    riding.pose.put(0x14,p);
+    riding.pose.put(0x20,a);
+    riding.pose.put(0x2c,base);
     stride::Input walk;
     walk.speed=s(0x5e0);
     walk.origin=p;
@@ -74,9 +71,9 @@ void RiderState::place(const motion::Machine& bike,const BikeRig& rig,
         const auto& peg=rig.pegs[i];
         h.walk.boots[i]=walk.pegs[i]=fall::peg_point({F(peg.x),F(peg.y),F(peg.z)},!riding.passenger,false);
         walk.support[i]=true;
-        triple(0x38+12*i,bars.grip[i]);
-        triple(0x50+12*i,walk.pegs[i]);
-        triple(0x68+12*i,bars.axis[i]);
+        riding.pose.put(0x38+12*i,bars.grip[i]);
+        riding.pose.put(0x50+12*i,walk.pegs[i]);
+        riding.pose.put(0x68+12*i,bars.axis[i]);
         r[0x80/4+i]=riding::length_setting(riding.form,1);
         r[0x88/4+i]=f(1);
         r[0x98/4+i]=F(.5f);
@@ -91,7 +88,7 @@ void RiderState::place(const motion::Machine& bike,const BikeRig& rig,
         stride::Ground([](V3){return stride::Plane{axis_y(),F{}};});
     r[0xb0/4]=stride::advance(distance,walk,ground).turn;
     h.gaze.point={F{},F{},f(-10)};
-    triple(0xc0,h.gaze.point);
+    riding.pose.put(0xc0,h.gaze.point);
     r[0x100/4]=F::raw(riding.form.type==3?0x3f733333:0x3f6b851e);
     r[0x104/4]=F::raw(riding.form.type==3?0x3f7ae147:0x3f733333);
     solve_rider(seated,rider_targets(riding.pose,seated));

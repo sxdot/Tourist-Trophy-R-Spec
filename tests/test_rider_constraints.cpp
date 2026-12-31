@@ -100,8 +100,7 @@ void gates() {
     body = start;
     clock = due(1);
     check(!tt::fall::limit_limbs(body, clock, h).right_arm && same(body, start), "Style 1 disables the limits");
-    // Only horizontal speed counts: 5.5 m/s along Y with 5.5 along X is
-    // below 20 km/h horizontally.
+    // Only horizontal speed counts: 5.5 m/s along X (19.8 km/h) is below 20 km/h even with 30 m/s along Y.
     auto slow = rest({f(5.5f), f(30), f(0)});
     const auto before = slow;
     check(!tt::fall::limit_limbs(slow, due(), h).right_arm && same(slow, before),

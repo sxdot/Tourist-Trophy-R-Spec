@@ -1,6 +1,6 @@
 // Disc-driven native setup, optional comparison with TT in an isolated EE,
 // and a separate reconstruction of the player parameters from a live entry.
-#include "assets.h"
+#include "tt/assets.h"
 #include "tt/bike_parameters.h"
 #include "tt/bike_engine.h"
 #include "tt/bike_rig.h"
@@ -337,19 +337,21 @@ void inspect(const gt3r::Volume& volume, db::SpecDb& db, const db::CarEntry& bik
     if (!original) return;
     original->prepare(bike.id, car);
     const Block baseline = original->check({}, stock, s, p, out);
-    for(const auto& [id,row]:entrants)if(row.car_id==bike.id) {
-        const auto eq=tt::entered_bike(db,row);
+    const auto compare=[&](const string& key,const Edit& edit,const E& eq) {
         const auto spec=tt::bike_spec(db,eq);
         const auto params=tt::bike_parameters(spec,car);
+        const auto actual=original->check(edit,eq,spec,params,out);
+        auto& counts=out.sweep[key];
+        ++counts.tests;
+        counts.spec_changes+=spec.bytes!=s.bytes;
+        counts.param_changes+=actual!=baseline;
+    };
+    for(const auto& [id,row]:entrants)if(row.car_id==bike.id) {
         Edit edit;
         edit.name="ENEMY_CARS";
         edit.level=id;
         edit.enemy=db::part_id(38,id);
-        const auto result=original->check(edit,eq,spec,params,out);
-        auto& counts=out.sweep["entrant"];
-        ++counts.tests;
-        counts.spec_changes+=spec.bytes!=s.bytes;
-        counts.param_changes+=result!=baseline;
+        compare("entrant",edit,tt::entered_bike(db,row));
     }
     if(garage) {
         const auto parts=db.car_file(stock.part(E::Car));
@@ -367,21 +369,15 @@ void inspect(const gt3r::Volume& volume, db::SpecDb& db, const db::CarEntry& bik
             sheet.set_part(slot,id);
             const auto tune=tt::tour::changes(db,stock,sheet);
             const auto eq=tt::tour::fitted_bike(db,bike.label,tune);
-            const auto spec=tt::bike_spec(db,eq);
-            const auto params=tt::bike_parameters(spec,car);
             Edit edit{table==20?"exhaust":table==25?"front_tire":"rear_tire"};
             edit.selected=id;
             edit.level=u32(id);
-            const auto actual=original->check(edit,eq,spec,params,out);
+            compare(edit.name,edit,eq);
             if(table==20) {
                 const auto files=audio::car_sound_files(db,eq);
                 original->sound(volume,files,out);
                 out.sound_changes+=files.exhaust!=base.exhaust;
             }
-            auto& counts=out.sweep[edit.name];
-            ++counts.tests;
-            counts.spec_changes+=spec.bytes!=s.bytes;
-            counts.param_changes+=actual!=baseline;
         }
     }
     if(arcade) {
@@ -396,13 +392,7 @@ void inspect(const gt3r::Volume& volume, db::SpecDb& db, const db::CarEntry& bik
             Edit edit{name,0,0,u32(quick.front),false,reset,quick};
             auto eq=stock;
             quick.fit(db,eq,reset!=0x33ff28);
-            const auto spec=tt::bike_spec(db,eq);
-            const auto params=tt::bike_parameters(spec,car);
-            const auto actual=original->check(edit,eq,spec,params,out);
-            auto& counts=out.sweep[name];
-            ++counts.tests;
-            counts.spec_changes+=spec.bytes!=s.bytes;
-            counts.param_changes+=actual!=baseline;
+            compare(name,edit,eq);
         };
         for(int kind=0;kind<5;++kind) {
             test("arcade",0x339588,{kind,kind});
@@ -420,13 +410,7 @@ void inspect(const gt3r::Volume& volume, db::SpecDb& db, const db::CarEntry& bik
             Edit edit{name, offset, setter, u32(i), pair};
             auto eq = stock;
             edit.apply(eq, s);
-            const auto spec = tt::bike_spec(db, eq);
-            const auto params = tt::bike_parameters(spec, car);
-            const Block actual = original->check(edit, eq, spec, params, out);
-            auto& counts = out.sweep[name];
-            ++counts.tests;
-            counts.spec_changes += spec.bytes != s.bytes;
-            counts.param_changes += actual != baseline;
+            compare(name, edit, eq);
         }
     };
     const auto row = db::part_row(db, stock.part(E::Suspension));

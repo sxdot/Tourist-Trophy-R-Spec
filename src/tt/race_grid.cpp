@@ -1,6 +1,7 @@
 #include "tt/race_grid.h"
 #include "tt/bike_setup.h"
 #include "gt4r/sim/ai/entrant.h"
+#include "gt4r/sim/ai/grid.h"
 #include <algorithm>
 
 namespace tt::race {
@@ -38,18 +39,8 @@ static std::vector<GridBike> fill_grid(gt4r::db::SpecDb& db,const tour::Event& e
     // In 3704E8 the starting index spans the entire pool. Entries for the
     // same GENERIC_CAR as the player begin marked used. When all rows
     // have been used, take the randomly selected row without advancing.
-    std::vector<bool> used;
-    for(const auto& row:pool)used.push_back(first && row.car==grid.front().car);
-    auto left=std::count(used.begin(),used.end(),false);
-    for(int i=0;i<draws;++i) {
-        size_t index=size_t(to_int(random.next()*int_to_f(int(pool.size()))))%pool.size();
-        if(left) {
-            while(used[index])index=(index+1)%pool.size();
-            used[index]=true;
-            --left;
-        }
-        grid.push_back({pool[index].car,pool[index].paint});
-    }
+    for(const auto& drawn:gt4r::sim::ai::draw_pool(pool,draws,random,first?grid.front().car:std::string{}))
+        grid.push_back({drawn.car,drawn.paint});
 
     // 3CB2D0. Include the player's chosen paint when weighing the
     // remaining candidates and draw in entry order, before the plates.
@@ -65,7 +56,6 @@ static std::vector<GridBike> fill_grid(gt4r::db::SpecDb& db,const tour::Event& e
     // including the player's. A rejection consumes another draw.
     for(size_t i=first;i<grid.size();++i) {
         auto& bike=grid[i];
-        if(bike.plate>=0)continue;
         int plate;
         do plate=to_int(int_to_f(5)+int_to_f(95)*random.next());
         while(std::any_of(grid.begin(),grid.end(),[&](const GridBike& b){return b.plate==plate;}));

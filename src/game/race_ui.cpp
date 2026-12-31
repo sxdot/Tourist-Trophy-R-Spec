@@ -1,5 +1,6 @@
 #include "game/race_ui.h"
-#include "online/lobby.h"
+#include "app/overlay_draw.h"
+#include "game/online_race.h"
 #include "game/playback.h"
 #include "gt4r/app/game_area.h"
 #include "gt4r/menu/game.h"
@@ -32,7 +33,8 @@ void Instruments::setup(const Ride& ride) {
     picture.v=(ride.replay || ride.demo)?settings.replay_picture:settings.race_picture;
 }
 void Instruments::draw(Ui& ui,const tt::race::Session& race,const Ride& ride,int player,int frame,int count,int camera,
-                       const Playback* playback,const Bike& entry,const Bike& leader,bool side_by_side) {
+                       const Playback* playback,const Bike& entry,const Bike& leader,bool side_by_side,
+                       gt3r::overlay::Host* overlays,const OnlineRide* network) {
     gt4r::game_area::set_width(ui.width());
     display->set_mph(!metric);
     const auto& e=race.entries.at(player);
@@ -219,10 +221,45 @@ void Instruments::draw(Ui& ui,const tt::race::Session& race,const Ride& ride,int
                      frame,player,camera,count,s.read().word(0x5b0),s.get(0x4c4),h.speed,
                      motion::meter_speed(motion::F(h.speed),!metric),h.rpm,h.throttle,h.brake,h.rear_brake,
                      h.air_load,meter.metres,int(h.tires_on),h.tire_rgb[0],h.tire_rgb[1]);
+    if(!overlays || !overlays->active(gt3r::overlay::Hook::Hud,ride.online!=nullptr) || h.opacity<=0 ||
+       ((playback || ride.demo || ride.replay || e.finished) && !overlays->broadcast(ride.online!=nullptr)))
+        return display->draw(ui,h);
+    if(ride.online && (!network || network->menu() || network->session.phase()!=online::Race::Phase::Riding ||
+                       player!=ride.online->local || network->session.result(player).out))return display->draw(ui,h);
+    gt3r::overlay::Hud data;
+    data.online=ride.online!=nullptr;
+    data.finished=e.finished;
+    data.mode=playback?gt3r::overlay::Mode::Replay:ride.demo?gt3r::overlay::Mode::Watch:gt3r::overlay::Mode::Drive;
+    data.width=ui.width(),data.height=ui.height(),data.time=h.time;
+    data.speed=h.speed,data.rpm=h.rpm,data.redline=h.red_line;
+    data.gear=h.gear,data.throttle=h.throttle,data.brake=h.brake;
+    data.onboard=h.meter!=0,data.lap=h.lap,data.position=h.place;
+    data.lap_time=h.lap_ms*.001,data.best_lap=h.best_ms*.001;
+    if(race.field.length>0)data.progress=e.station/race.field.length;
+    for(size_t i=0;i<race.entries.size();++i) {
+        if(network && network->session.result(int(i)).out)continue;
+        const auto& bike=race.field.bikes[i];
+        const auto& state=bike.state;
+        const float sn=std::sin(state.get(0x590)),cs=std::cos(state.get(0x590));
+        // Ground heading, without the bike's lean. The same body extents as bike_traffic.
+        gt3r::overlay::Vehicle v{state.get(0),-state.get(4),-sn,-cs,cs,-sn,
+                                 bike.params.f(8).host(),bike.params.f(0).host()+bike.params.f(4).host()};
+        v.id=int(i+1);
+        if(i==size_t(player))data.player=v;
+        else data.opponents.push_back(v);
+    }
+    const auto commands=overlays->draw(data);
+    const auto hidden=overlays->hidden();
+    if(hidden & gt3r::overlay::Order)h.show_position=false;
+    if(hidden & gt3r::overlay::Lap)h.show_lap=false;
+    if(hidden & gt3r::overlay::Map)h.show_map=false;
+    if(hidden & gt3r::overlay::Timing)h.show_time=h.show_lap=false;
+    if(hidden & gt3r::overlay::Meters)h.show_meter=false;
     display->draw(ui,h);
+    gt3r::overlay::render(ui,commands,{0,0,1,h.opacity});
 }
 
-bool Instruments::open_pause(App& app,const Ride& ride) {
+void Instruments::open_pause(App& app,const Ride& ride) {
     using Player=ui_race::StrobePlayer;
     using Movie=ui_race::StrobeMovie;
     using V=Player::Value;
@@ -233,7 +270,7 @@ bool Instruments::open_pause(App& app,const Ride& ride) {
     pause_action.clear();
     if(!pause_movie) {
         auto data=app.vfs()->read("menu/common/pause.strb");
-        if(!data || !Movie::is_movie(*data))return false;
+        if(!data || !Movie::is_movie(*data))return;
         pause_movie=std::make_shared<const Movie>(Movie::parse(*data));
     }
     pause=std::make_unique<Player>(pause_movie,[this,&app,retry,confirm,picture_enabled](std::string op,const std::vector<V>& args){
@@ -251,7 +288,6 @@ bool Instruments::open_pause(App& app,const Ride& ride) {
         if(op=="SETVAL" && args.size()>1)picture.v[control]=std::clamp(int(args[1].to_number()),-5,5);
         return V{};
     });
-    return true;
 }
 
 std::string Instruments::update_pause(App& app,double dt) {

@@ -1,6 +1,8 @@
 #pragma once
 
 #include "tt/bike_motion.h"
+#include "game/data/driver_profile.h"
+#include "gt4r/sim/ground.h"
 #include "gt4r/sim/ai/course_lines.h"
 
 namespace tt::motion {
@@ -25,6 +27,8 @@ struct RaceDriver {
     int limit_kmh;
     F leader_speed,leader_contact;
     bool before_clearance=false;
+    const gt3r::rules::Driving* event_driver=nullptr;
+    const gt4r::sim::RoadGround* road=nullptr;
 };
 
 struct Decision {

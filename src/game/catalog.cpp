@@ -15,9 +15,13 @@ Bytes required(gt3r::Vfs& vfs, const std::string& path) {
 }
 
 Motorcycle painted_bike(gt3r::Vfs& vfs,ByteSpan file,ByteSpan colors,int paint,int lod,int number,bool frame_alpha) {
+    return std::move(painted_levels(vfs,file,colors,paint,lod,1,number,frame_alpha).front());
+}
+
+std::vector<Motorcycle> painted_levels(gt3r::Vfs& vfs,ByteSpan file,ByteSpan colors,int paint,int first,int count,int number,bool frame_alpha) {
     auto path=Motorcycle::plate(file,number);
     const auto plate=path.empty()?Bytes{}:required(vfs,path);
-    return Motorcycle::read(file,colors,unsigned(std::max(0,paint)),lod,plate,frame_alpha);
+    return Motorcycle::levels(file,colors,unsigned(std::max(0,paint)),first,count,plate,frame_alpha);
 }
 
 Motorcycle motorcycle(gt3r::Vfs& vfs, const Bike& b, int paint, bool showroom, bool frame_alpha) {

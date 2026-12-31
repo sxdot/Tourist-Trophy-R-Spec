@@ -84,8 +84,7 @@ inline Style read_indices(gt3r::ByteSpan bytes) {
     if(bytes.size()<20)throw gt3r::FormatError("Incomplete TT riding form");
     Style out;
     out.type=bytes[0];
-    for(unsigned j=0;j<5;++j)out.values[j]=bytes[1+j];
-    out.values[2]=gt3r::s8(bytes[3]);
+    for(unsigned j=0;j<5;++j)out.values[j]=j==2?gt3r::s8(bytes[3]):bytes[1+j];
     for(unsigned j=5;j<12;++j)out.values[j]=gt3r::read_le<gt3r::s16>(bytes,6+2*(j-5));
     return out;
 }

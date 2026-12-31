@@ -12,7 +12,7 @@ using gt4r::race::posture::Mat3;
 struct Plane {
     V3 normal;
     F d,fraction;
-    int cluster=-1,triangle=-1;
+    int triangle=-1;
 };
 Plane segment(const gt4r::course::Runway& r,V3 start,V3 end);
 struct Hull {
@@ -22,7 +22,6 @@ struct Hull {
     V3 rates;
     bool touching=false;
     unsigned sweeps=0,crossings=0,downward=0;
-    int contact=-1;
     F impulse;
 };
 

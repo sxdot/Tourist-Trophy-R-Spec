@@ -154,7 +154,6 @@ SeatShiftResult seat_shift(SeatShift& s, const SeatShiftInput& in) {
             // 3B4A00..3B4C3C: otherwise a limited channel also stops. The inner
             // +-0.025 arm (3B4A68 / 3B4B28 / 3B4BE8) cannot trigger and is omitted.
             for (int i = 0; i < 3; ++i) {
-                if (!(kQuarterCm < ee::abs(*x[i]))) continue;
                 if (kTenth < *x[i]) {
                     *v[i] = kZero;
                     *x[i] = kTenth;

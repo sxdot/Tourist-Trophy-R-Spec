@@ -104,7 +104,6 @@ int object_layouts(Ee& e,const gt3r::Volume& volume) {
         e.w32(inner+0xdc,runway);
         e.w32(0x61b710,course);
         e.w32(0x61b700,bikes);
-        e.w32(bikes+4,0);
         e.w32(0x61b704,gdgt);
         const int sections=e.r16(runway+0x54);
         for(int selected=-1;selected<sections;++selected) {

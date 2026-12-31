@@ -1,5 +1,10 @@
 // Headless game tests. No snapshot, EE harness, BIOS or display.
 #include "tt/assets.h"
+#include "achievements/disc_hash.h"
+#include "game/tt_achievements.h"
+#include "gt4r/disc/disc.h"
+#include "gt4r/menu/game.h"
+#include "tt/progress.h"
 #include "release_counts.h"
 #include "lesson_controls.h"
 #include "supersport.h"
@@ -10,6 +15,7 @@
 #include "gt4r/race/race_flow.h"
 #include "tt/race_session.h"
 #include "tt/race_result.h"
+#include "tt/tuning.h"
 #include "tt/race_judge.h"
 #include "tt/race_grid.h"
 #include "tt/bike_cues.h"
@@ -43,6 +49,10 @@ struct Circuit {
         data(require(volume,"crs/"+name)),ad(require(volume,"crs/"+name+".ad")),
         section(course::CourseFile::parse(data).section(data,course::kSlotRunway)),
         runway(course::Runway::parse(section)) {}
+    // Session::obstacles keeps a pointer: the caller owns the result.
+    gt4r::race::Gadgets gadgets(int rules) const {
+        return gt4r::race::Gadgets::parse(course::CourseFile::parse(data).section(data,47),section,rules);
+    }
 };
 void equip(Session& game,const gt3r::Volume& volume,db::SpecDb& db,const db::CarEntry& bike) {
     auto& b=game.field.bikes.emplace_back();
@@ -67,8 +77,7 @@ void drive(const gt3r::Volume& volume,db::SpecDb& db,const std::vector<db::CarEn
     rules.laps=laps;
     if(rules.training(name)) count=laps=1;
     Session game(track.runway,track.section,track.ad,rules);
-    const auto file=course::CourseFile::parse(track.data);
-    auto objects=gt4r::race::Gadgets::parse(file.section(track.data,47),track.section,rules.section);
+    auto objects=track.gadgets(rules.section);
     game.obstacles(objects);
     std::vector<tt::race::RiderSetup> riders;
     for(auto id:{"ttsu0020","ttya0030","ttho0035","ttka0017"}) {
@@ -147,12 +156,214 @@ void sign_models(const Circuit& track,const Rules& rules) {
         check(attempt.signs==10 && rng.s==0x12345678,"Guide consumed a live draw");
     }
 }
+// Drive a real licence test. Only the native state is consumed here, with
+// no network connection or user account.
+void achievements(gt3r::Reader& file,const gt3r::Volume& volume,db::SpecDb& db,const std::vector<db::CarEntry>& bikes) {
+    tt::tour::Events book(db,tt::volume_reader(volume));
+    DiscInfo disc;
+    disc.serial=book.release.serial;
+    const auto init=tt::game::tt_achievements(disc);
+    if(book.release.zone=="JP") {
+        check(!init,"JP disc must not use the US memory map");
+        return;
+    }
+    const bool pal=book.release.zone=="EU";
+    check(init && gt3r::ra::disc_hash(file)==(pal?"d9ff83688aa82e28d318f8ef01c7f7b8":"edd572b763ec46cfbe0f3322ba277c7b"),
+          "Unexpected Tourist Trophy disc identification");
+    gt3r::ra::Memory m;
+    init(m);
+    const auto read=[&](u32 addr,u32 size=4){
+        u8 b[4]{};
+        check(m.read(addr,b,size)==size,"Unmapped address "+std::to_string(addr));
+        return rd32(b,0);
+    };
+    const u32 profile=read(pal?0x5818d4:0x5857dc),quick=read(pal?0x57cde4:0x579774);
+    const u32 info=read(pal?0x57fd34:0x5846b4),license=profile+(pal?0xb548:0xb528);
+    check(read(pal?0x5846b4:0x57fd34)==0,"Inactive region is not clear");
+    menu::GameState save;
+    tt::game::RidePlan plan;
+    plan.mode=tt::game::Mode::License;
+    plan.event=book.test(1,1);
+    const auto& test=book.event(plan.event);
+    plan.track=test.data.course;
+    const auto& label=test.grid.front().car;
+    const auto bike=std::find_if(bikes.begin(),bikes.end(),[&](const auto& b){return b.label==label;});
+    check(bike!=bikes.end(),label);
+    Circuit track(volume,plan.track);
+    const auto rules=Rules::from_event(test,10);
+    auto objects=track.gadgets(rules.section);
+    Session game(track.runway,track.section,track.ad,rules);
+    game.obstacles(objects);
+    game.field.bikes.emplace_back().equip(rules.race_spec(bike_spec(db,entered_bike(db,test.grid.front()))),
+                                         require(volume,"car/open/"+bike->model));
+    game.seats({seated(volume,bike->model)},fall::recovery_clip(require(volume,"pit/getupTEST")));
+    game.begin();
+    tt::game::tt_menu(m,book,save,"ttmode");
+    check(read(profile+0x1da8)==1 && read(info+0x84)==0,"TT Mode menu");
+    check(read(license,1)==0xf0,"An unearned license must have no medal");
+    tt::game::tt_grid(m,book,save,plan,label,rules.laps);
+    tt::game::tt_entry(m,0,bike->id,2);
+    const u32 row=read(info+0x70),player=read(read(read(info+0x60)+8));
+    check(read(row+0xa0)==test.data.id && read(row+0xa8)==book.course_ids.at(plan.track),"Regional lesson IDs");
+    check(read(player+0xfd8)==bike->id && read(player+0xff0,1)==2,"Bike identity");
+    check(read(profile+0x1da8)==7 && read(info+0x88)==u32(-2) && read(info+0xdc)==1,"Before lesson");
+    tt::game::tt_race(m,game,6);
+    const u32 display=read(info+0x84),simulation=read(read(display+0xe4e0)+0x10);
+    check(read(read(display+0x1d4)+0x184)==6 && read(info+0xdc)==0 && !read(read(display+0xe4dc)),"Riding");
+    const auto result=tt::test::LessonRider{}.ride(game,test);
+    tt::game::tt_race(m,game,6);
+    check(read(read(display+0xe4dc))==1 && read(info+0x8c)==result.time && read(info+0x88)==u32(5-result.medal),
+          "Finished lesson");
+    check(read(simulation+0x23960)==game.clock.race && read(simulation+0x6a24)==rd32(game.field.bikes[0].state.bytes,0),
+          "Rider position and timer");
+    const auto& bike_state=game.field.bikes[0].state.bytes;
+    check(read(simulation+0x6fac)==rd32(bike_state,0x588) &&
+          read(simulation+0x6ef7,1)==bike_state[0x4d3] && read(simulation+0x70c1,1)==bike_state[0x69d],
+          "Bike pitch, invalid lap and fall flags");
+    tt::tour::Result record;
+    record.medal=result.medal;
+    save.race_units.at(test.unit)=record.unit(test);
+    tt::game::tt_result(m,book,save,{});
+    check(read(license,1)==u32((12-result.medal)*16+1),"Saved medal");
+    check(read(quick+0x4b0)==u32(-1),"No series result for a lesson");
+    tt::tour::Award champion;
+    champion.overall=1;
+    champion.win=true;
+    tt::game::tt_result(m,book,save,champion);
+    check(read(info+0x96c,1)==1,"Winner at classification");
+    check(read(quick+0x4b0)==0,"Series winner");
+    tt::game::tt_menu(m,book,save,"ttmode");
+    check(read(quick+0x4b0)==u32(-1) && read(info+0x84)==0 && read(info+0x60)==0,"Stale race data");
+    m.word(simulation+0x6fac+0x4540,1);
+    plan.mode=tt::game::Mode::TimeTrial;
+    plan.event.clear();
+    plan.arcade.weight=-5;
+    plan.strict_judgment=true;
+    tt::game::tt_grid(m,book,save,plan,label,rules.laps);
+    check(!read(simulation+0x6fac+0x4540),"Stale opponent data");
+    check(read(row+0xa0)==book.time_trial.id && read(profile+0x1da8)==12 &&
+          read(profile+0x177c)==1 && read(quick+0x3ac)==u32(-5),"Time trial and setup");
+
+    // The career classifies the result. A retired player can still be
+    // first on the HUD.
+    tt::game::tt_entry(m,0,bike->id,0);
+    tt::game::tt_result(m,book,save,{});
+    check(!read(info+0x96c,1) && !read(player+0x2c) && read(player+0x30)==menu::kNoTime,
+          "Unclassified result or missing initial lap");
+    auto& e=game.entries[0];
+    e.laps=1;
+    e.last=84'000;
+    e.manual_reset=true;
+    tt::game::tt_race(m,game,1);
+    check(read(player+0x2c)==1 && read(player+0x34)==84'000 && read(simulation+0x6ef7,1),
+          "Slow first lap and manual reset");
+    e.laps=2;
+    e.last=49'999;
+    e.manual_reset=false;
+    tt::game::tt_race(m,game,6);
+    check(read(player+0x2c)==2 && read(player+0x34)==84'000 && read(player+0x38)==49'999 &&
+          read(player+0x12a4)==49'999 && read(simulation+0x6ef7,1)==bike_state[0x4d3],
+          "Indexed times and next lap validity");
+    game.rules.playback=true;
+    e.laps=3;
+    tt::game::tt_race(m,game,1);
+    check(read(player+0x2c)==2,"Playback changed live lap history");
+    game.rules.playback=false;
+    e.laps=2000;
+    tt::game::tt_race(m,game,1);
+    check(read(player+0xfd8)==bike->id && 0x30+read(player+0x2c)*4<0xfd8,"Lap table overran the bike");
+
+    tt::game::RidePlan trial;
+    trial.mode=tt::game::Mode::TimeTrial;
+    const string racing="kawasaki_ninja_zx12r_rm_00";
+    const auto stock=trial.equipment(db,book,racing,0);
+    tt::game::tt_grid(m,book,save,trial,racing,1,&stock);
+    check(!trial.arcade.speed && read(quick+0x3b4,1)==34,"Untouched top-speed slider");
+    check(!read(info+0x96c,1) && read(simulation+0x6ef7,1) && !read(read(display+0xe4e0)+0x1624),
+          "New grid inherited a win or an active lap");
+
+    const string rc162="honda_rc162_61";
+    auto& owned=save.garage.emplace_back();
+    owned.used=true;
+    owned.car=rc162;
+    save.riding_car=int(save.garage.size())-1;
+    auto& garage=owned.record.emplace();
+    tt::game::RidePlan free;
+    free.mode=tt::game::Mode::Free;
+    const auto medium=free.equipment(db,book,rc162,0);
+    for(int sheet=0;sheet<3;++sheet)std::copy(medium.bytes.begin(),medium.bytes.end(),garage.sheet(sheet));
+    free.tune.front_tire=free.tune.rear_tire=3; // Racing Hard
+    const auto hard=free.equipment(db,book,rc162,0);
+    for(int active=0;active<3;++active) {
+        garage.set_active_sheet(active);
+        tt::game::tt_grid(m,book,save,free,rc162,1,&hard);
+        check(read(profile+0xafc0,1)==u32(active),"Active bike setup");
+        for(int sheet=0;sheet<3;++sheet) {
+            const auto front=profile+0xab50+0x190*sheet;
+            check(read(front)==(sheet==active?57274u:57275u) && read(front+8)==(sheet==active?57266u:57267u),
+                  "Fitted and stored Free Run tires");
+        }
+    }
+    save.riding_car=-1;
+    tt::game::tt_menu(m,book,save,"ttmode");
+    check(read(profile+0xafc0,1)==0 && read(profile+0xab50)==u32(-1) && read(profile+0xae78)==u32(-1),
+          "Missing bike retained an old tire");
+
+
+    // Compare the published identifiers with the disc tables directly.
+    // The menu position, result slot and regional RACE row ID can all differ.
+    const auto* events=db.labels("RACE");
+    const auto* tracks=db.labels("COURSE");
+    const auto* rows=db.table("RACE");
+    check(events && tracks && rows,"Missing TT event tables");
+    using Mode=tt::game::Mode;
+    const auto grid=[&](const tt::game::RidePlan& ride,const string& name,u32 sequence,
+                        const string& key,u32 track) {
+        tt::game::tt_grid(m,book,save,ride,name,ride.laps);
+        const u32 current=read(info+0x70);
+        check(read(current+0xa0)==events->id(key) && read(current+0xa8)==track,"Event or course ID for "+key);
+        check(read(profile+0x1da8)==sequence,"Race mode for "+key);
+        check(read(info+0x84)==display && read(info+0x88)==u32(-2) && read(quick+0x4b0)==u32(-1),"Stale grid for "+key);
+        check(!read(info+0x96c,1) && !read(read(display+0xe4dc)) && read(simulation+0x6ef7,1)==1,
+              "Result or clean lap carried onto the grid for "+key);
+    };
+    const auto career=[&](const string& key,Mode mode,u32 sequence) {
+        const auto id=events->id(key);
+        check(id && rows->row(*id).size()>=4,"Missing RACE row "+key);
+        tt::game::RidePlan ride;
+        ride.event=key;
+        ride.mode=mode;
+        ride.championship=sequence==3;
+        ride.track=book.event(key).data.course;
+        grid(ride,label,sequence,key,rd32(rows->row(*id),0));
+    };
+    for(const auto& key:book.licenses)career(key,Mode::License,7);
+    for(const auto& key:book.challenges)career(key,Mode::Challenge,10);
+    for(const auto& cup:book.series)for(const auto& key:cup.rounds) {
+        career(key,Mode::Championship,2);
+        if(!cup.championship.empty()) {
+            career(key,Mode::Championship,3);
+            tt::game::tt_result(m,book,save,champion); // must disappear at the next grid
+        }
+    }
+    for(const auto& [course,id]:tracks->entries) {
+        tt::game::RidePlan ride;
+        ride.track=course;
+        ride.mode=Mode::TimeTrial;
+        grid(ride,label,12,"sample_entry_1",id);
+        ride.mode=Mode::Free;
+        grid(ride,label,5,"freerun",id);
+    }
+    for(const auto& b:bikes)if(events->id("tt_a_"+b.label)) {
+        tt::game::RidePlan ride;
+        ride.track=test.data.course;
+        grid(ride,b.label,11,"tt_a_"+b.label,test.data.course_id);
+    }
+}
+
 void school(const gt3r::Volume& volume,db::SpecDb& db,const std::vector<db::CarEntry>& bikes,
             const string& name,bool keys=false,unsigned pattern=10) {
-    tt::tour::Events events(db,[&](const string& path)->std::optional<Bytes>{
-        if(auto* file=volume.find(path))return volume.read(*file);
-        return std::nullopt;
-    });
+    tt::tour::Events events(db,tt::volume_reader(volume));
     int count=0,failures=0;
     for(const auto& key:events.licenses) {
         if(name!="school" && key!=name)continue;
@@ -160,8 +371,7 @@ void school(const gt3r::Volume& volume,db::SpecDb& db,const std::vector<db::CarE
         const auto& test=events.event(key);
         Circuit track(volume,test.data.course);
         const auto rules=Rules::from_event(test,pattern);
-        auto file=course::CourseFile::parse(track.data);
-        auto objects=gt4r::race::Gadgets::parse(file.section(track.data,47),track.section,rules.section);
+        auto objects=track.gadgets(rules.section);
         Session game(track.runway,track.section,track.ad,rules);
         game.obstacles(objects);
         auto it=std::find_if(bikes.begin(),bikes.end(),[&](auto& b){return b.label==test.grid.front().car;});
@@ -295,10 +505,7 @@ void school(const gt3r::Volume& volume,db::SpecDb& db,const std::vector<db::CarE
 // N-1, brake just short of the box and stay stopped. A near-zero
 // chassis roll used to expand the lower spine to 1e25 on these frames.
 void parked(const gt3r::Volume& volume,db::SpecDb& db,const std::vector<db::CarEntry>& bikes) {
-    tt::tour::Events events(db,[&](const string& p)->std::optional<Bytes>{
-        if(!volume.find(p))return {};
-        return require(volume,p);
-    });
+    tt::tour::Events events(db,tt::volume_reader(volume));
     const auto& test=events.event(events.test(1,1));
     Circuit track(volume,test.data.course);
     Session game(track.runway,track.section,track.ad,Rules::from_event(test));
@@ -356,10 +563,7 @@ void parked(const gt3r::Volume& volume,db::SpecDb& db,const std::vector<db::CarE
 // additional entries. Verify real placement and handover, including
 // the solo time targets which share this project with pursuits.
 void challenge_starts(const gt3r::Volume& volume,db::SpecDb& db,const std::vector<db::CarEntry>& bikes) {
-    tt::tour::Events book(db,[&](const string& p)->std::optional<Bytes>{
-        if(auto* file=volume.find(p))return volume.read(*file);
-        return {};
-    });
+    tt::tour::Events book(db,tt::volume_reader(volume));
     std::array<int,3> counts{};
     sim::ai::RaceRandom rng(0x12345678,true);
     for(const auto& key:book.challenges) {
@@ -371,8 +575,7 @@ void challenge_starts(const gt3r::Volume& volume,db::SpecDb& db,const std::vecto
         check(rules.challenge && rules.disqualify && !rules.standing && rules.pursuit()==(row.grid>1) &&
               rules.judge.opponents==row.grid-1 && int(grid.size())==row.grid,key+" rules");
         Circuit track(volume,row.course);
-        auto file=course::CourseFile::parse(track.data);
-        auto objects=gt4r::race::Gadgets::parse(file.section(track.data,47),track.section,rules.section);
+        auto objects=track.gadgets(rules.section);
         Session game(track.runway,track.section,track.ad,rules);
         game.obstacles(objects);
         std::vector<tt::race::RiderSetup> seats;
@@ -427,6 +630,21 @@ void starts(const gt3r::Volume& volume,db::SpecDb& db,const std::vector<db::CarE
     for(auto& c:db.courses()) {
         if(!c.label.starts_with("tt_") || !volume.find("crs/"+c.label) || Rules{}.training(c.label))continue;
         Circuit track(volume,c.label);
+        for(bool standing:{false,true}) {
+            Rules r;
+            r.behavior=std::make_shared<const gt3r::rules::Book>();
+            r.standing=standing;
+            r.places={2,0,1,3,5,4};
+            Session g(track.runway,track.section,track.ad,r);
+            for(size_t i=0;i<r.places.size();++i)equip(g,volume,db,bike("aprilia_rsv1000r_factory_05"));
+            g.begin();
+            sane(g);
+            for(size_t i=0;i<r.places.size();++i)
+                check(g.entries[i].place==r.places[i]+1,c.label+(standing?" standing":" rolling")+" custom grid");
+            for(int tick=0;tick<30;++tick)g.tick({});
+            sane(g);
+            ++tested;
+        }
         for(int kind=0;kind<4;++kind) {
             Rules r;
             r.trial=kind<2;
@@ -456,6 +674,7 @@ void starts(const gt3r::Volume& volume,db::SpecDb& db,const std::vector<db::CarE
                 }
             }
             if(r.trial) {
+                check(!s.read().half(0x4cc),c.label+" timed start already counted a crossing");
                 motion::PadFrame pad;
                 pad.flags=7;
                 pad.throttle=4096;
@@ -485,11 +704,20 @@ void starts(const gt3r::Volume& volume,db::SpecDb& db,const std::vector<db::CarE
                     }
                 }
                 sane(g);
+                // These approaches begin before the last split. Cross the
+                // start line twice to test the actual clock and lap counter.
+                if(kind==0 && (c.label=="tt_motegi_west" || c.label=="tt_route5_club")) {
+                    g.begin(true);
+                    for(int t=0;t<12000 && !g.entries.front().laps;++t)g.tick({});
+                    const auto& timed=g.entries.front();
+                    check(timed.on_clock && timed.laps==1 && timed.last && timed.stamp>timed.last,
+                          c.label+" first timed lap");
+                }
             }
             ++tested;
         }
     }
-    check(tested==148,"Race start coverage");
+    check(tested==222,"Race start coverage");
     std::cout<<"Circuit starts "<<tested<<" OK\n";
 }
 
@@ -832,13 +1060,10 @@ void cone_rewind(Session& race,bool europe) {
 
 void replay(const gt3r::Volume& volume,db::SpecDb& db,const std::vector<db::CarEntry>& bikes) {
     using namespace tt::game;
-    tour::Events events(db,[&](const string& path)->std::optional<Bytes>{
-        if(auto* file=volume.find(path))return volume.read(*file);
-        return std::nullopt;
-    });
+    tour::Events events(db,tt::volume_reader(volume));
     for(auto [mode,held]:{std::pair{Mode::License,false},std::pair{Mode::License,true},
                           std::pair{Mode::Battle,false},std::pair{Mode::Battle,true},std::pair{Mode::Single,false},
-                          std::pair{Mode::TimeTrial,false},std::pair{Mode::Championship,false}}) {
+                          std::pair{Mode::Single,true},std::pair{Mode::TimeTrial,false},std::pair{Mode::Championship,false}}) {
         RideLog log;
         auto& plan=log.plan;
         plan.mode=mode;
@@ -873,19 +1098,43 @@ void replay(const gt3r::Volume& volume,db::SpecDb& db,const std::vector<db::CarE
             plan.arcade={2,4,3,10,-5,0};
         }else if(mode==Mode::Single) {
             plan.grid={"ttya0030","ttho0035","ttka0017"};
+            if(held) {
+                // An explicitly chosen rider preset, including a standing grid in
+                // which entry order, player position and start order all differ.
+                plan.standing=true;
+                plan.grid.insert(plan.grid.end(),{"ttya0030","ttho0035"});
+                plan.places={2,0,1,3,5,4};
+                plan.event_minutes=15;
+                plan.event_catch_up=0;
+                string why;
+                plan.behavior=gt3r::rules::read(gt3r::IniDocument::parse(
+                    "[rules]\ncontact_s=2\noff_track_s=3\n[car2]\ndriver=Morgan\nballast_kg=10\npenalty_s=5\n"
+                    "[corner1]\ncar=2\nfrom_m=80\nto_m=420\nspeed_pct=95\nbrake_pct=105\n"
+                    "edge_cm=25\nkerb_pct=60\ncare_pct=120\n"),"",why);
+                check(why.empty() && plan.behavior,"TT sprint rules: "+why);
+            }
             plan.arcade_penalty=1;
             plan.tire_damage=2;
         }
         Circuit track(volume,plan.track);
         Session race(track.runway,track.section,track.ad,plan.rules(events));
-        auto file=course::CourseFile::parse(track.data);
-        auto objects=gt4r::race::Gadgets::parse(file.section(track.data,47),track.section,race.rules.section);
+        auto objects=track.gadgets(race.rules.section);
         race.obstacles(objects);
         auto slot=[&](const string& model) {
             auto it=std::find_if(bikes.begin(),bikes.end(),[&](auto& b){return b.model==model;});
             check(it!=bikes.end(),model);
             const auto eq=plan.equipment(db,events,it->label,race.field.bikes.size());
-            race.field.bikes.emplace_back().equip(bike_spec(db,eq),require(volume,"car/open/"+model));
+            const auto tires=tour::fitted_tires(db,eq);
+            check(*tires[0] && *tires[1],"TT replay tire names");
+            const auto base=bike_spec(db,eq);
+            const auto spec=race.rules.race_spec(base,race.field.bikes.size());
+            if(plan.behavior && race.field.bikes.size()==1) {
+                check(int(spec.b(5))==int(base.b(5))+10,"TT event ballast");
+                auto online=race.rules;
+                online.online=true;
+                check(online.race_spec(base,1).b(5)==base.b(5),"TT preset leaked into an online ride");
+            }
+            race.field.bikes.emplace_back().equip(spec,require(volume,"car/open/"+model));
         };
         slot(plan.model);
         if(plan.split())slot(plan.second);
@@ -922,7 +1171,7 @@ void replay(const gt3r::Volume& volume,db::SpecDb& db,const std::vector<db::CarE
         race.begin();
         const bool europe=events.release.zone=="EU";
         if(test && !held)cone_rewind(race,europe);
-        if(mode==Mode::Single)grid_state(race,europe);
+        if(mode==Mode::Single && !plan.behavior)grid_state(race,europe);
         if(plan.split()) {
             const auto& a=race.field.bikes[0].state;
             const auto& b=race.field.bikes[1].state;
@@ -1032,7 +1281,7 @@ void replay(const gt3r::Volume& volume,db::SpecDb& db,const std::vector<db::CarE
                 const auto& bike=i==0?plan.model:plan.split()?plan.second:plan.grid.at(i-1);
                 auto label=std::find_if(bikes.begin(),bikes.end(),[&](auto& b){return b.model==bike;})->label;
                 const auto spec=tour::prepared(db,label,{},loaded.plan.arcade,i==0);
-                const auto p=bike_parameters(spec,require(volume,"car/open/"+bike));
+                const auto p=bike_parameters(loaded.plan.rules(events).race_spec(spec,i),require(volume,"car/open/"+bike));
                 const auto& actual=race.field.bikes[i].params;
                 check(p.h(0x1094)==actual.h(0x1094) && p.f(0x48)==actual.f(0x48),"Replay changed weight");
             }
@@ -1080,6 +1329,17 @@ void replay(const gt3r::Volume& volume,db::SpecDb& db,const std::vector<db::CarE
             check(old.rules(events).limits.seconds==0,"Legacy replay limits");
         }
         check(loaded.plan.standing==plan.standing && loaded.plan.places==plan.places,"Replay grid");
+        check(bool(loaded.plan.behavior)==bool(plan.behavior),"Unexpected TT preset");
+        if(plan.behavior) {
+            const auto saved=loaded.plan.rules(events);
+            check(loaded.plan.entries()==6 && loaded.plan.places==plan.places && saved.laps==0 &&
+                  saved.limit_minutes==15 && saved.pace_mode==0xff && saved.show_wear(),"Recorded TT event grid, clock and wear");
+            check(saved.behavior && saved.behavior->driver(1,0)=="Morgan" &&
+                  saved.behavior->profile(1,120,0)==gt3r::rules::Driving{95,105,25,60,120} &&
+                  saved.behavior->profile(0,120,0)==gt3r::rules::Driving{} &&
+                  saved.behavior->cars[1].penalty_s==5,"Recorded TT event settings");
+            race.rules.behavior=saved.behavior;
+        }
         check(loaded.plan.plates==plan.plates,"Motorcycle numbers");
         check(loaded.plan.event_rules==plan.event_rules && loaded.plan.handicap==plan.handicap &&
               loaded.plan.tire_damage==plan.tire_damage && loaded.plan.boost==plan.boost,"Recorded race settings");
@@ -1145,7 +1405,7 @@ void replay(const gt3r::Volume& volume,db::SpecDb& db,const std::vector<db::CarE
             // Instant replay starts with the prior bests, including
             // the winning rival's sectors, but a fresh current-lap table.
             auto film=loaded;
-            film.lap_records.resize(5);
+            film.lap_records.resize(race.entries.size()+1);
             auto& win=film.lap_records[0];
             win.elapsed[0]=10537;
             win.elapsed[1]=35067;
@@ -1207,8 +1467,28 @@ void replay(const gt3r::Volume& volume,db::SpecDb& db,const std::vector<db::CarE
         broken=data;
         broken.course="../invalid";
         invalid(broken);
-        std::cout<<plan.mode_name()<<" "<<race.field.steps<<" steps, "<<packed.size()<<" bytes, "
-                 <<race.result_time()<<" ms, playback and rewind exact\n";
+        if(plan.behavior) {
+            gt4r::race::ResultBoard board;
+            board.begin(race.entries.size(),0,{"lap","laps","riding"});
+            for(size_t i=0;i<race.entries.size();++i)race.rank.order[i]=int(i);
+            auto& a=race.entries[0];
+            auto& b=race.entries[1];
+            a.finished=true;
+            a.laps=2;
+            a.time=65000;
+            tt::race::update_results(board,race);
+            check(board.rows()[0].car==0 && board.rows()[0].fixed,"First finisher");
+            b.finished=true;
+            b.laps=2;
+            b.time=62000;
+            std::swap(race.rank.order[0],race.rank.order[1]);
+            tt::race::update_results(board,race);
+            check(board.rows()[0].car==1 && board.rows()[0].time==gt4r::race::result_time(62000,false) &&
+                  board.rows()[1].car==0 && board.rows()[1].time==gt4r::race::result_time(3000,true) &&
+                  board.rows()[2].time=="riding" && board.player_row()==1,"Updated TT classification and gaps");
+        }
+        std::cout<<plan.mode_name()<<" "<<end.steps<<" steps, "<<packed.size()<<" bytes, "
+                 <<expected_ms<<" ms, playback and rewind exact\n";
     }
 }
 // Stage the fall request between ticks. The session owns every subsequent
@@ -1347,15 +1627,11 @@ void recovery(const gt3r::Volume& volume,db::SpecDb& db,const std::vector<db::Ca
 // pressures can affect the live rider, through GT4R's Modern bindings.
 void tz250_ride(const gt3r::Volume& volume,db::SpecDb& db,const std::vector<db::CarEntry>& bikes,
                 bool attack,const char* output) {
-    tt::tour::Events book(db,[&](const string& p)->std::optional<Bytes>{
-        if(auto* file=volume.find(p))return volume.read(*file);
-        return {};
-    });
+    tt::tour::Events book(db,tt::volume_reader(volume));
     const auto& event=book.event("ttc01_yamaha_tz250_03");
     Circuit track(volume,event.data.course);
     const auto rules=Rules::from_event(event);
-    auto file=course::CourseFile::parse(track.data);
-    auto objects=gt4r::race::Gadgets::parse(file.section(track.data,47),track.section,rules.section);
+    auto objects=track.gadgets(rules.section);
     Session game(track.runway,track.section,track.ad,rules);
     game.obstacles(objects);
     std::vector<tt::race::RiderSetup> seats;
@@ -1468,16 +1744,12 @@ void tmax_challenge(const gt3r::Volume& volume,db::SpecDb& db,const char* output
         "WWWWEWEWWWWWQQWQQQQWQQWQWQQQWWQQWWWQWWQWWWQWWWQWWWWWWWWWWWWWWWEEEEWWEWWWEWWEWWEE"
         "WWEESDDCXCXXXSSDSXXXDSSX";
     static_assert(ride.size()*3==5352);
-    tt::tour::Events book(db,[&](const string& path)->std::optional<Bytes> {
-        if(const auto* file=volume.find(path))return volume.read(*file);
-        return {};
-    });
+    tt::tour::Events book(db,tt::volume_reader(volume));
     const auto& event=book.event("ttc01_yamaha_tmax_rm_05");
     Circuit track(volume,event.data.course);
     const auto rules=Rules::from_event(event);
     Session game(track.runway,track.section,track.ad,rules);
-    const auto course=course::CourseFile::parse(track.data);
-    const auto scenery=gt4r::race::Gadgets::parse(course.section(track.data,47),track.section,rules.section);
+    const auto scenery=track.gadgets(rules.section);
     game.obstacles(scenery);
     for(const auto& entry:event.grid) {
         const auto model=book.bikes.at(entry.car).model;
@@ -1526,10 +1798,7 @@ void guided_ride(const gt3r::Volume& volume,db::SpecDb& db,const std::vector<db:
     const bool cup=classic || name.starts_with("tmax") || street;
     const bool race_guide=battle || duel || trial || cup;
     using namespace tt::game;
-    tour::Events events(db,[&](const string& p)->std::optional<Bytes>{
-        if(!volume.find(p))return {};
-        return require(volume,p);
-    });
+    tour::Events events(db,tt::volume_reader(volume));
     RidePlan plan;
     std::vector<string> models(2);
     if(cup) {
@@ -1595,8 +1864,7 @@ void guided_ride(const gt3r::Volume& volume,db::SpecDb& db,const std::vector<db:
     }
     const auto rules=plan.rules(events);
     Circuit course(volume,plan.track);
-    const auto file=course::CourseFile::parse(course.data);
-    auto objects=gt4r::race::Gadgets::parse(file.section(course.data,47),course.section,rules.section);
+    auto objects=course.gadgets(rules.section);
     auto guide=rules;
     // The European FTR can win before recording its second lap. Finish
     // the reference lap independently. The actual attempt uses rules above.
@@ -1980,7 +2248,7 @@ void launch(const gt3r::Volume& volume,db::SpecDb& db,const std::vector<db::CarE
 } // namespace
 
 int main(int argc,char** argv)try{
-    if(argc<2 || argc>5) throw gt4r::FormatError("usage: tt_ride_test DISC [tt_course|all|bikes|parked|starts|challenges|replay|recovery|school|REGIONltNNNNN] [1..4] [laps], or DISC school|REGIONltNNNNN --keys [signals], or DISC tz250|tz250_win [OUTPUT.pad], or DISC pursuit|pursuit_line|battle|duel|trial|street|classic|supersport|classic_qualify|tmax_qualify|tmax1|tmax2|tmax3 [OUTPUT.pad|--keys|--line]");
+    if(argc<2 || argc>5) throw gt4r::FormatError("usage: tt_ride_test DISC [tt_course|all|achievements|bikes|parked|starts|challenges|replay|recovery|school|REGIONltNNNNN] [1..4] [laps], or DISC school|REGIONltNNNNN --keys [signals], or DISC tz250|tz250_win [OUTPUT.pad], or DISC pursuit|pursuit_line|battle|duel|trial|street|classic|supersport|classic_qualify|tmax_qualify|tmax1|tmax2|tmax3 [OUTPUT.pad|--keys|--line]");
     auto file=gt3r::File::open(argv[1]);
     auto image=tt::mount(*file);
     gt3r::Volume volume(image,0,image.size(),"TT.VOL");
@@ -1988,6 +2256,10 @@ int main(int argc,char** argv)try{
     auto bikes=db.cars();
     std::erase_if(bikes,[&](auto& b){return !volume.find("car/open/"+b.model);});
     const std::string name=argc>2?argv[2]:"tt_tsukuba";
+    if(name=="achievements") {
+        achievements(*file,volume,db,bikes);
+        return 0;
+    }
     if(name=="tmax_challenge") {
         tmax_challenge(volume,db,argc>3?argv[3]:nullptr);
         return 0;
@@ -2012,7 +2284,11 @@ int main(int argc,char** argv)try{
     else if(name=="challenges")challenge_starts(volume,db,bikes);
     else if(name=="replay")replay(volume,db,bikes);
     else if(name=="parked")parked(volume,db,bikes);
-    else if(name=="bikes")launch(volume,db,bikes);
+    else if(name=="bikes") {
+        // Every motorcycle on the disc, none lost to the model filter above.
+        check(bikes.size()==tt::test::counts(tt::release_for_database(db)).bikes,"Incomplete bike set");
+        launch(volume,db,bikes);
+    }
     else if(name=="school" || tt::tour::license_number(name)>0)school(volume,db,bikes,name);
     else if(name=="all") {
         int errors=0;

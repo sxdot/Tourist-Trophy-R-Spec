@@ -1,6 +1,7 @@
+diff --git a/sound_index.h b/sound_index.h
 --- a/sound_index.h
 +++ b/sound_index.h
-@@ -51,14 +51,14 @@
+@@ -51,14 +51,14 @@ struct MusicIndex {
  // "goal", "racing", ...); nullptr past the last. The scripts ask for a group by this name.
  const char* stream_group_name(size_t group);
  int stream_group(const std::string& name); // -1 when no group has the name
@@ -17,9 +18,10 @@
      u32 per_mode = 0;
      std::vector<float> values; // [mode * per_mode + level]
      // 1.0 outside the table, as the game answers.
+diff --git a/sound_index.cpp b/sound_index.cpp
 --- a/sound_index.cpp
 +++ b/sound_index.cpp
-@@ -49,6 +49,7 @@
+@@ -40,6 +40,7 @@ const char* const kStreamGroupNames[kStreamGroups] = {
      "get_car",       "replay_theater", "license_start", "license_gold",   "license_goal",     "license_silver", "license_bronze",
      "license_failed", "license_torophy", "autodemo",     "champ_start",    "champ_goal",       "timeattack_start", "timeattack_goal",
      "coffee_start",  "coffee_goal",    "etc_start",     "etc_goal",       "last_start",       "last_goal",
@@ -27,7 +29,7 @@
  };
  
  } // namespace
-@@ -138,7 +139,7 @@
+@@ -128,7 +129,7 @@ gt3r::sound::MadsMarkers parse_markers(ByteSpan d) {
  }
  
  float VolumeTable::level(int mode, int level) const {

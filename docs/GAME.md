@@ -8,10 +8,12 @@ a PS2 BIOS, an emulator, a save state or an extracted game directory.
 
 Choose your ISO or CHD in the launcher, or pass its quoted path to `build/ttr`. The disc determines
 which menu scripts, motorcycle catalog, prizes, films and sound banks load.
-Europe prompts for a language on a normal boot. The selected language is
-saved for subsequent visits, including direct starts with `--screen title`.
-For a fresh European profile, set `TTR_LANGUAGE` to `GB`, `FR`, `DE`, `ES`
-or `IT` to choose the initial language. British English is the default.
+On the European disc, choose a language the first time you start the game.
+TT remembers your choice even if you quit before creating a rider. To change
+it later, open **Options → Language** from the title menu.
+On a fresh profile, `TTR_LANGUAGE` sets the initial selection to `GB`, `FR`,
+`DE`, `ES` or `IT`. British English is the default. A saved choice takes
+precedence, including on direct starts with `--screen title`.
 The disc menus and names use the selected language. R-Spec's own controls
 and editor labels remain in English. PAL films play at 25 frames per second.
 The native race simulation uses 60 steps per second across releases.
@@ -110,6 +112,68 @@ margins on a wide display are outside that page.
 For a bug report, open **Settings → Disc & saves → About** or run
 `build/ttr --version`. Both show the TT, GT4 and GT3 revisions compiled
 into the game. TT can use a newer GT3 revision than the one recorded by GT4.
+
+### RetroAchievements
+
+Select **RetroAchievements** on the home menu and sign in. You can also
+open **Settings → Disc & saves → RetroAchievements → Casual Mode**.
+Open the same page to see each achievement's description and progress.
+Use the first row to switch between **All**, **Locked** and **Unlocked**.
+Hardcore and leaderboard submissions are disabled.
+
+Use a US or European Tourist Trophy disc. The Japanese release is not supported.
+RetroAchievements checks your [disc hash](https://retroachievements.org/game/24612/hashes)
+and supplies the current set and your previous unlocks. Wait for the unlocked
+count before starting a challenge. Live play counts once the set has loaded.
+Replays and demonstrations do not earn achievements. Loading a save does
+not replay past wins.
+
+Signing in shares game activity and unlocks with RetroAchievements.
+**Remember me** saves your username and a login token on this device.
+Your password is never saved. Use **Sign out** before sharing a desktop
+profile or portable installation. If the connection drops, keep the game
+open until pending unlocks sync. RetroAchievements may show an
+[Unknown Emulator warning](https://docs.retroachievements.org/general/recomps-and-decomps#registering-your-user-agent)
+until it recognizes this app's name.
+
+Report problems specific to Tourist Trophy R-Spec on the
+[project issue tracker](https://github.com/sxdot/Tourist-Trophy-R-Spec/issues).
+Include your disc region, game version and the name of the achievement.
+Keep login files and account details private.
+
+### Race display mods
+
+Install a ZIP in **Settings → Mods** and open the mod’s page. For *TV Timing* or radar,
+choose **Mod settings**, turn on **Show during races** and save. *Race Director* uses **Allow camera changes** to follow
+riders in offline replays until you take over. *Race Report* uses **Save race results**
+to write a summary of your last offline ride. For *Engine Curve Peaks*, turn on
+**Show on Engine Curve** and open a bike with published figures in **Bike database**.
+
+These switches start off. Only turn them on if you trust the author. If the mod’s code or
+permissions change, review it again. A pack’s bikes or events can stay enabled separately.
+Split screen keeps the original display. Online rides follow the host’s
+[race display rule](ONLINE.md#set-up-the-race).
+See the [shared overlay guide](../engine/gt3r/docs/OVERLAYS.md).
+
+### Offline events
+
+In the Event creator, highlight a bike to see its stock specifications.
+Open **Filter / Sort** (Square) to narrow the list by type (street or racing),
+gearbox, country or engine layout. Sort by name, power, weight, year or displacement,
+then **Show results**. The picker keeps those choices as you add opponents.
+Bikes without a published power figure appear last when sorting by power.
+
+Install and enable a TT event mod in **Settings → Mods**. Open **Event creator**, choose the event
+and select **Ride**. The Event row only appears when compatible presets are installed. Choose
+**Custom** to return to the ordinary editor. *Tsukuba Sprint* demonstrates a fixed grid and
+per-rider settings. *Club Trophy* puts six bikes on the grid for a two-round championship.
+Keep the same bike and choose **Next round** after each result. Points carry over while you
+stay in the Event creator. Leaving the championship clears them. Standalone rides can be
+suspended. The normal career, Quick race and online rides keep their own rules.
+
+The [event guide](https://github.com/matt-pulsipher/GT3-revisited/blob/271bc2ab31613ba12bce14f197d15a0644feb4c0/docs/EVENT_RULES.md)
+covers grids, points, timed races, tire wear, time penalties, ballast and computer rider
+settings by field, rider and corner. TT has no service stops, rider changes or refueling.
 
 ### Controls
 
@@ -497,6 +561,172 @@ uses a generated guide. A missing title ride advances to the next
 selection. Demonstrations stay separate from personal saves, best
 laps and playlists.
 
+## Bike name logos
+
+TT stores bike name logos in `piece/bike_logo/<model>.img` on the disc.
+For a file replacement, keep the original filename and Tex1 format.
+Renaming a PNG to `.img` won't convert it.
+
+Use a **2.8:1** canvas for the artwork. On the US, European and Japanese
+discs, the visible area is 252 × 90 pixels except for
+`suzuki_gsx1400_rm_05.img`, which uses 378 × 135. Both have the same
+proportions.
+
+For a high-resolution master, work at 1008 × 360 and export to the
+original logo's dimensions. Keep the lettering in proportion and fill
+the remaining space with transparency. For example, center a 768 × 240
+logo on a 784 × 280 canvas before resizing to avoid stretching it vertically.
+
+## Installed mod settings
+
+In **Settings → Mods**, open an installed mod and choose **Mod settings**.
+Use the mod name to open its details. The status switch still turns it on or off.
+With a compatible mod highlighted, **L2** (keyboard **Z**) opens the same editor
+directly. This works offline for local ZIPs, copied folders and RecompLauncher
+installs. It does not change launcher records.
+
+Status and script approval apply to this disc. Priority and mod options apply to all discs in
+this profile. Use left/right to adjust the selected value. Open a dropdown
+to choose one option. Switches are independent. Tap or drag a slider, use
+minus and plus, or select the number to enter an exact value.
+
+Gold values with dots differ from the defaults, even after saving. Highlight
+a setting and press **L2** (keyboard **Z**) to restore just that value.
+For pointer input, use **Default** on the number keyboard, **Reset to default**
+in the dropdown, or flip the switch back.
+
+**Reset all to defaults** (Square or **S**) asks for confirmation with **Cancel**
+selected. Cancel or Back keeps your edits. Confirming resets priority and all
+options for this mod in the draft. Status and script approval stay as selected. **Save changes**
+(Start) applies the draft. **Cancel** in the editor discards it. Both return
+to the previous page. The game writes priority and option values to the mod's
+`mod.ini`. An external installer may replace this file.
+
+Updates keep your adjustments and refresh the defaults from the new
+package. For priority and legacy shader parameters, the game remembers the
+values in the current `mod.ini` before your first edit. An external change to
+that file starts a new baseline. Earlier values cannot be recovered this way.
+
+## Author-defined settings
+
+Any mod can declare controls in `mod.ini`. A setting takes effect when a
+content rule, shader, Lua script or native loader uses it. For a working shader example,
+see [Film Finish](../engine/gt3r/examples/mods/film_finish). Install its whole folder to try it.
+
+```ini
+[settings.badges]
+type = toggle
+label = Door badges
+description = Show sponsor badges on the doors.
+default = on
+
+[settings.style]
+type = choice
+label = Paint style
+options = Classic, Modern, Race
+default = Classic
+
+[settings.glow]
+type = slider
+label = Glow intensity
+min = 0
+max = 1
+step = 0.05
+default = 0.65
+shader = glowAmount
+
+[settings.requires]
+files/graphics/badges.bin = badges:on
+cars/classic.ini = style:Classic
+cars/modern.ini = style:Modern
+cars/race.ini = style:Race
+```
+
+- Use a stable section ID after `settings.` with 1–48 letters (A–Z, a–z),
+  digits, hyphens or underscores. Reserve `requires` for content rules. Each mod can have up to 64 settings. Give each a
+  `type` and a `default`. Optional `label` and `description` allow 80 and
+  320 UTF-8 bytes respectively. Keep them on one line. Semicolons and hash
+  signs start comments.
+- A `toggle` takes `on` or `off`. A `choice` selects one of 2–16 distinct,
+  comma-separated names, each up to 48 bytes. Keep names stable across releases.
+  The menu reserves `Reset to default`. Use independent toggles for options
+  that can be combined.
+- A `slider` needs a minimum, maximum and positive step. Use a step of at
+  least 0.000001 that divides the range into 1–10,000 equal intervals.
+  The default must fall on a step. Numeric limits are −1 billion to 1 billion.
+- Omit `value` when publishing. The game writes it into the setting's section
+  on edit. It leaves the declared default intact. In-game updates carry forward
+  nondefault values by ID when the type and value are still valid. An incompatible
+  update stops before replacement. Reset that setting and save, or back up the
+  mod before replacing it yourself.
+- Optional `[settings.requires]` rules match exact, case-sensitive paths from
+  the mod root with forward slashes. The example paths are illustrative.
+  Each listed file loads only when its setting matches the stated value.
+  Multiple rules for a path must all match. Rules filter files already supported
+  by the game under `files/`, `cars/`, `makers/`, `courses/`, `events/`,
+  `liveries/`, `wheels/`, `textures/`, `replacements/` or `shaders/`.
+  They cannot open new paths or run commands. Restart the game if the content
+  was already loaded.
+- An optional `sound` binds a slider to a [sound effect](#sound-effect-volume).
+  Its value is a percentage from 0 to 100.
+- An optional `shader` names a parameter for the mod's shader passes. Switches
+  supply 0 or 1, choices supply their zero-based index and sliders supply their
+  number. Keep the option order aligned with the shader. The limit of 16
+  parameters includes existing `[shader.parameters]` entries. Use unique names.
+  Existing shader packages can keep their parameters, values and comments.
+- The earlier `[setting.id]` spelling remains readable. Declare each ID only
+  once. Use `[settings.id]` in new packages. An omitted toggle default means
+  off and an omitted slider step means 1.
+
+### Reading settings in Lua
+
+An approved script receives its own table named `settings`. Toggles are Lua
+booleans, sliders are numbers (integers for whole values) and choices are
+strings containing the selected name. Use the stable key, even if the label
+changes. For the declarations above, the script reads three values.
+
+```lua
+local show_badges = settings.badges
+local race_paint = settings.style == "Race"
+local glow = settings.glow
+```
+
+Use `settings["show-rpm"]` for a key containing a hyphen. Writing to the
+table changes only that script's copy. Save through Mod settings to change
+the profile. The game reloads the overlay when its settings change.
+Priority, raw shader parameters, approval and other mods' values stay private.
+An option with a `shader` binding can feed both Lua and the shader.
+See [Shift Gauge](../engine/gt3r/examples/mods/shift_gauge) and the
+[Lua overlay guide](../engine/gt3r/docs/OVERLAYS.md).
+
+## Sound effect volume
+
+A mod can set a fixed gain or offer a slider in **Mod settings**. This example
+halves the exhaust level and lets the player adjust gear changes.
+
+```ini
+[sound_effects]
+exhaust = 0.5
+
+[settings.gears]
+type = slider
+label = Gear changes (%)
+sound = shift_change
+min = 0
+max = 100
+step = 1
+default = 100
+```
+
+Fixed gains range from 0 (silent) to 1 (original level). Sliders use 0 to 100.
+Use the exact effect name, or `engine`, `exhaust` or `wind` for the three
+vehicle sound banks. TT uses `on_skill_motorcycle` for tire squeal, `in_car_l` and `in_car_r` for wind around the rider,
+and `clash10` and `clash11` for scrapes.
+
+Each sound can have one slider per mod. It overrides a fixed gain for the
+same sound in that mod. The highest-priority enabled mod wins for each sound.
+The game's overall sound effects volume still applies.
+
 ## How TT differs from GT4R
 
 | Area | Reused from R-Spec | TT behavior and source |
@@ -504,7 +734,7 @@ laps and playlists.
 | UI | App stack, controller and pointer handling, Adhoc VM, layout, glyph and page renderer | [Project screen](../src/game/project.cpp) opens `projects-tt`, `config-tt`, TT text, fonts, GPBs and media. [Menu overlay](../tools/menu.patch) adds TT's named actors, list and widget behavior and native interfaces. |
 | Boot and menus | Movie playback, scripted projects and shared transitions | [Title](../src/game/title.cpp) plays each disc's notices and boot flow. [Route](../src/game/route.cpp) connects project requests and the race screen. |
 | Garage and gear | Model decoding, scene renderer, motion channels and skinning | [Bike stage](../src/game/bike_stage.cpp) uses TT camera and light motions. [Studio](../src/game/studio.cpp) reads the model groups requested by the closet, world map, [Riding Form](specs/rider-editor.md) and award scripts. The editor uses the model viewer’s own lean and two-pass rider fit. |
-| Race | Runway, course scenery, camera paths, input devices, audio and HUD primitives | [Native race](../src/game/race.cpp) advances a two-contact motorcycle simulation at 60 steps per second. [Physics](specs/physics.md) documents the controller, engine, suspension and integration. |
+| Race | Runway, course scenery, camera paths, input devices, audio and HUD primitives | [Native race](../src/game/race.cpp) advances a two-contact motorcycle simulation at 60 steps per second. [Physics](specs/physics.md) documents the controller, engine, suspension and integration. The course, bikes and riders [stay loaded](../src/game/ride_parts.h) from a ride to the quick page and the next ride of the same visit. The rest of a race starts new. |
 | Lighting | GT4R reflection rows and GT3R lamp glows, visibility and billboards | [Course view](../src/game/track_view.cpp) reads the course's light strengths and follows [lamp mounts](../src/tt/bike_lamps.h) on the fork. |
 | Career | Scripted quick pages and garage objects | [Career](../src/game/career.cpp), [events](../src/tt/events.cpp), [progress](../src/tt/progress.cpp) and [card](../src/tt/card.cpp) handle TT's events, records, gear and rewards. |
 | Playback | Replay container, camera scripts, scrubber and photo controls | [Ride log](../src/tt/ride_log.cpp) stores the grid and controls. [Ghost](../src/game/ghost.cpp) runs an isolated race. [Photo](../src/game/photo.cpp) samples exposures from native playback. |

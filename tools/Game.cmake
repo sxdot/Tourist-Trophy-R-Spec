@@ -1,5 +1,25 @@
 # GT4R has already declared its engine, the GT3R UI sources and fonts.
 # Use its app shell with a small, explicit overlay. Never patch a submodule.
+
+if(TTR_CCACHE)
+    # ccache's default checks cannot reuse these upstream precompiled headers.
+    foreach(target SDL3-static SDL3-shared)
+        if(TARGET ${target} AND NOT SDL3_FOUND)
+            set_property(TARGET ${target} PROPERTY DISABLE_PRECOMPILE_HEADERS ON)
+        endif()
+    endforeach()
+    if(TARGET glslang)
+        set_property(TARGET glslang PROPERTY DISABLE_PRECOMPILE_HEADERS ON)
+        # Give ccache the real sources at the parser's relative #line paths.
+        if(CMAKE_GENERATOR MATCHES "^Ninja")
+            foreach(file glslang.y glslang_tab.cpp glslang_tab.cpp.h)
+                configure_file("${glslang_SOURCE_DIR}/glslang/MachineIndependent/${file}"
+                               "${CMAKE_BINARY_DIR}/MachineIndependent/${file}" COPYONLY)
+            endforeach()
+        endif()
+    endif()
+endif()
+
 # Keep Speex diagnostics useful without embedding an absolute checkout path.
 if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU" AND NOT MSVC)
     target_compile_options(speexdec PRIVATE "-ffile-prefix-map=${speex_SOURCE_DIR}=speex")
@@ -12,6 +32,15 @@ set(tt_stage "${tt_overlay}/stage")
 file(MAKE_DIRECTORY "${tt_stage}" "${tt_overlay}/gt4r/app")
 find_package(Git REQUIRED)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${tt_patch}")
+# Apply a patch to the staged sources, or stop with the message.
+function(tt_apply patch message)
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E env "GIT_CEILING_DIRECTORIES=${tt_overlay}"
+        "${GIT_EXECUTABLE}" apply --whitespace=nowarn "${patch}"
+        WORKING_DIRECTORY "${tt_stage}" RESULT_VARIABLE tt_error)
+    if(tt_error)
+        message(FATAL_ERROR "${message}")
+    endif()
+endfunction()
 # TT references named actors directly in its layouts. Build just the
 # extended engine files where the GT4R menu VM needs to see them.
 set(tt_menu_patch "${CMAKE_CURRENT_LIST_DIR}/menu.patch")
@@ -25,12 +54,7 @@ foreach(f IN LISTS tt_menu_files)
         configure_file("${tt_app}/../menu/${f}" "${tt_stage}/${f}" COPYONLY)
     endif()
 endforeach()
-execute_process(COMMAND "${CMAKE_COMMAND}" -E env "GIT_CEILING_DIRECTORIES=${tt_overlay}"
-    "${GIT_EXECUTABLE}" apply --whitespace=nowarn "${tt_menu_patch}"
-    WORKING_DIRECTORY "${tt_stage}" RESULT_VARIABLE tt_error)
-if(tt_error)
-    message(FATAL_ERROR "TT menu overlay failed. Check the pinned GT4R revision.")
-endif()
+tt_apply("${tt_menu_patch}" "TT menu overlay failed. Check the pinned GT4R revision.")
 file(MAKE_DIRECTORY "${tt_overlay}/gt4r/menu")
 get_target_property(tt_core gt4r_engine SOURCES)
 foreach(f IN LISTS tt_menu_files)
@@ -59,12 +83,7 @@ function(tt_stage_component original directory patch)
     foreach(f IN LISTS ARGN)
         configure_file("${original}/${f}" "${tt_stage}/${f}" COPYONLY)
     endforeach()
-    execute_process(COMMAND "${CMAKE_COMMAND}" -E env "GIT_CEILING_DIRECTORIES=${tt_overlay}"
-        "${GIT_EXECUTABLE}" apply --whitespace=nowarn "${diff}"
-        WORKING_DIRECTORY "${tt_stage}" RESULT_VARIABLE tt_error)
-    if(tt_error)
-        message(FATAL_ERROR "TT ${patch} overlay failed. Check the pinned engine revision.")
-    endif()
+    tt_apply("${diff}" "TT ${patch} overlay failed. Check the pinned engine revision.")
     foreach(f IN LISTS ARGN)
         file(COPY_FILE "${tt_stage}/${f}" "${directory}/${f}" ONLY_IF_DIFFERENT)
     endforeach()
@@ -120,12 +139,7 @@ endforeach()
 foreach(f IN ITEMS dive_camera.h dive_camera.cpp race_flow.h race_flow.cpp start_camera.cpp)
     configure_file("${tt_app}/../race/${f}" "${tt_stage}/${f}" COPYONLY)
 endforeach()
-execute_process(COMMAND "${CMAKE_COMMAND}" -E env "GIT_CEILING_DIRECTORIES=${tt_overlay}"
-    "${GIT_EXECUTABLE}" apply --whitespace=nowarn "${tt_course_patch}"
-    WORKING_DIRECTORY "${tt_stage}" RESULT_VARIABLE tt_error)
-if(tt_error)
-    message(FATAL_ERROR "Unable to apply TT course overlay to the pinned GT4R sources")
-endif()
+tt_apply("${tt_course_patch}" "Unable to apply TT course overlay to the pinned GT4R sources")
 foreach(f IN ITEMS course_lines.h course_lines.cpp entrant.cpp)
     file(COPY_FILE "${tt_stage}/${f}" "${tt_lines}/${f}" ONLY_IF_DIFFERENT)
 endforeach()
@@ -137,9 +151,8 @@ list(REMOVE_ITEM tt_core "${CMAKE_SOURCE_DIR}/src/gt4r/sim/ai/entrant.cpp"
     "${CMAKE_SOURCE_DIR}/src/gt4r/race/race_flow.cpp" "${CMAKE_SOURCE_DIR}/src/gt4r/race/start_camera.cpp")
 list(APPEND tt_core "${tt_lines}/entrant.cpp" "${tt_lines}/course_lines.cpp" "${tt_cameras}/dive_camera.cpp" "${tt_cameras}/race_flow.cpp" "${tt_cameras}/start_camera.cpp")
 target_include_directories(gt4r_engine BEFORE PUBLIC "${tt_include}")
-set_property(TARGET gt4r_engine PROPERTY SOURCES "${tt_core}")
-set(tt_patched app.h app.cpp presence.h presence.cpp benchmark.cpp menu_movies.h menu_movies.cpp app_identity.h app_settings.cpp screen_hub.cpp screen_settings.cpp
-    screen_setup.cpp lobby_side.cpp screen_controls.cpp device_test.cpp screen_saves.cpp screen_save_editor.cpp camera_editor.cpp course_picker.h disc_letters.cpp
+set(tt_patched app.h app.cpp presence.h presence.cpp benchmark.cpp menu_movies.cpp app_identity.h app_settings.cpp screen_hub.cpp screen_settings.cpp
+    screen_setup.cpp lobby_side.cpp screen_controls.cpp device_test.cpp screen_saves.h screen_saves.cpp screen_save_editor.cpp camera_editor.cpp course_picker.h disc_letters.cpp
     gpu_context.cpp view3d.cpp menu_cars.h menu_cars.cpp menu_cursor.h menu_pointer.h menu_loading.h menu_advertise.h menu_page_drawer.h menu_slides.h vfs.cpp race_hud.cpp race_hud.h race_photo.cpp replay_script.cpp)
 set(tt_glows lamp_glows.cpp lamp_glows.h)
 foreach(f IN LISTS tt_patched tt_glows)
@@ -157,12 +170,7 @@ foreach(f IN LISTS tt_patched tt_glows)
         configure_file("${tt_app}/${f}" "${tt_stage}/${f}" COPYONLY)
     endif()
 endforeach()
-execute_process(COMMAND "${CMAKE_COMMAND}" -E env "GIT_CEILING_DIRECTORIES=${tt_overlay}"
-    "${GIT_EXECUTABLE}" apply --whitespace=nowarn "${tt_patch}"
-    WORKING_DIRECTORY "${tt_stage}" RESULT_VARIABLE tt_error)
-if(tt_error)
-    message(FATAL_ERROR "TT app overlay failed. Check the pinned GT4R and GT3R revisions.")
-endif()
+tt_apply("${tt_patch}" "TT app overlay failed. Check the pinned GT4R and GT3R revisions.")
 foreach(f IN LISTS tt_patched)
     # Keep the output timestamp when regenerating an unchanged source.
     file(COPY_FILE "${tt_stage}/${f}" "${tt_overlay}/gt4r/app/${f}" ONLY_IF_DIFFERENT)
@@ -175,6 +183,9 @@ set(tt_bike_sources "${tt_root}/src/tt/bike_setup.cpp" "${tt_root}/src/tt/bike_e
 set_source_files_properties(${tt_bike_sources} "${tt_include}/gt4r/formats/db/mod_cars.cpp" PROPERTIES INCLUDE_DIRECTORIES "${tt_root}/src")
 list(APPEND tt_core "${tt_overlay}/gt4r/app/replay_script.cpp" ${tt_bike_sources})
 set_property(TARGET gt4r_engine PROPERTY SOURCES "${tt_core}")
+# Use TT's GameBanana catalog for both browser receipts and multiplayer ZIPs.
+set_source_files_properties("${CMAKE_SOURCE_DIR}/src/gt4r/net/gamebanana_package.cpp"
+    PROPERTIES INCLUDE_DIRECTORIES "${tt_overlay}")
 # TT adds course-specific gains to the shared lamp renderer. Publish
 # exactly this header to every engine client so the class layout agrees.
 file(MAKE_DIRECTORY "${tt_overlay}/lights/race")
@@ -193,7 +204,7 @@ set_property(TARGET gt3r_engine PROPERTY SOURCES "${tt_vfs}")
 list(TRANSFORM tt_patched PREPEND "${tt_overlay}/gt4r/app/")
 set(tt_shared app_thermal.cpp photo_exposure.cpp race_hybrid_monitor.cpp page.cpp game_options.cpp screen_browser.cpp
     screen_file_browser.cpp screen_model_viewer.cpp screen_touch_editor.cpp course_picker.cpp
-    performance_hint.cpp expanded_film.cpp mod_car_pictures.cpp menu_models.cpp)
+    performance_hint.cpp expanded_film.cpp mod_car_pictures.cpp menu_models.cpp sound_editor.cpp)
 list(TRANSFORM tt_shared PREPEND "${tt_app}/")
 if(GT3R_XR)
     tt_stage_component("${tt_app}" "${tt_overlay}/gt4r/app" headset app_xr.cpp settings_vr.cpp)
@@ -279,9 +290,11 @@ string(SUBSTRING "${tt_bindings}" ${tt_first} -1 tt_bindings)
 file(GENERATE OUTPUT "${tt_overlay}/menu_input.cpp"
     CONTENT "#include \"gt4r/app/menu_painter.h\"\n#include \"gt4r/photo/photo_camera.h\"\nnamespace gt4r {\n${tt_bindings}")
 set(tt_sources ${tt_native} ${tt_shared} ${tt_patched} ${tt_ui} "${tt_overlay}/menu_input.cpp")
+# TT builds its own executable and icon. Keep GT4 available as an explicit target.
+set_property(TARGET gt4r gt4r_app_icon PROPERTY EXCLUDE_FROM_ALL TRUE)
 if(ANDROID)
     # The SDL activity loads libmain.so. Keep the unused GT4 app out of that path.
-    set_target_properties(gt4r PROPERTIES OUTPUT_NAME gt4r EXCLUDE_FROM_ALL TRUE)
+    set_target_properties(gt4r PROPERTIES OUTPUT_NAME gt4r)
     add_library(ttr SHARED ${tt_sources})
     set_target_properties(ttr PROPERTIES OUTPUT_NAME main)
 else()
@@ -357,3 +370,15 @@ endif()
 add_executable(tt_online_test "${tt_root}/tests/test_online.cpp" "${tt_root}/src/game/catalog.cpp"
     "${tt_root}/src/game/disc.cpp")
 target_link_libraries(tt_online_test PRIVATE tt_online)
+target_sources(tt_ride_test PRIVATE "${tt_root}/src/game/tt_achievements.cpp")
+
+# The disc-free suite and the optional disc checks use the same desktop tools.
+add_custom_target(tt_test_tools DEPENDS
+    ttsurvey ttunpack ttfit ttphysics ttsetup ttdiff tttrace ttground ttsession ttfallcheck
+    ttfloat tt_rig_test tt_physics_test tt_ride_test tt_recovery_test tt_menu_test tt_tour_test
+    tt_audio_test tt_movie_test tt_device_test tt_online_test tt_fall_test tt_rider_joints_test
+    tt_rider_contacts_test tt_rider_constraints_test tt_rider_launch_test
+    tt_rider_writeback_test tt_rider_walls_test tt_rider_velocity_test tt_rider_clip_test
+    tt_rider_grips_test tt_rider_shift_test tt_rider_stride_test tt_rider_feet_test
+    tt_rider_lean_test tt_rider_gaze_test tt_rider_knee_test tt_rider_gesture_test
+    tt_rider_opening_test tt_rider_clearance_test)

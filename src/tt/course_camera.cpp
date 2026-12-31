@@ -166,7 +166,12 @@ bool CourseCamera::step(const gt4r::race::ReplayScript& script,Record s,Record p
     fresh=!current || ended;
     if(fresh) {
         if(current)dissolve=current->dissolve;
-        current=script.choose(v.host());
+        if(requested>=0 && size_t(requested)<script.records.size()) {
+            current=&script.records[size_t(requested)];
+            if(current->car_frame() || progress()<F{} || one<progress())current=nullptr;
+        } else current=nullptr;
+        requested=-1;
+        if(!current)current=script.choose(v.host());
         if(!current)return false;
         frame=0;
         scale=draw(random);
@@ -213,14 +218,13 @@ bool CourseCamera::step(const gt4r::race::ReplayScript& script,Record s,Record p
         pan.reset(a,random);
         bank.reset(bank_target);
         field.reset(width);
-        // A cut still seeds the pull spring. TT no longer multiplies
-        // the rendered focus by it, but the extra draw affects both views.
-        pull.reset(draw(random)<F::raw(0x3d8f5c28)?draw(random)-half:one);
+        // A cut still makes the draws that seed TT's pull spring. The
+        // rendered focus does not use that spring, but the draws affect both views.
+        if(draw(random)<F::raw(0x3d8f5c28))(void)draw(random);
     }
     const F damped_p=tilt.step(p,follow_y,random),damped_a=pan.step(a,follow_x,random);
     const F banked=bank.step(bank_target);
     const F f=field.step(width);
-    pull.step(F(2.f));
     pitch=bike?damped_p:p;
     yaw=bike?damped_a:a;
     roll=(bike?banked:bank_target)*scale;

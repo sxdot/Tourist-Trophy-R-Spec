@@ -38,6 +38,13 @@ struct SeatHistory {
     std::array<posture::F,2> shank_rate{},heel_rate{},knee_angle{};
 };
 
+// 3BDD78 keeps the first closest eligible slot.
+struct NearestBike {
+    bool found=false;
+    posture::V3 position{};
+};
+NearestBike nearest_bike(const motion::Field& field,unsigned slot,posture::V3 from);
+
 class RiderPose {
     posture::F neck_angle{};
 public:

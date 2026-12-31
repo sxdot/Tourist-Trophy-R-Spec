@@ -266,6 +266,18 @@ void fit(db::SpecDb& db,E& eq,const Tune& t) {
 }
 } // namespace
 
+std::array<const char*,2> fitted_tires(db::SpecDb& db,const E& eq) {
+    constexpr const char* names[]{"Street","Performance","Hard","Medium","Soft"};
+    std::array<const char*,2> out{"",""};
+    for(size_t wheel=0;wheel<out.size();++wheel) {
+        const auto& tire=choices[wheel];
+        const auto row=db::part_row(db,eq.part(tire.slot));
+        if(row.size()>size_t(tire.category) && row[tire.category]<std::size(names))
+            out[wheel]=names[row[tire.category]];
+    }
+    return out;
+}
+
 std::array<PartChoices,3> part_choices(db::SpecDb& db,const E& stock) {
     const auto file=parts_for(db,stock);
     const auto n=gt3r::read_le<u64>(*file,0);

@@ -243,14 +243,16 @@ int check_course_audio(gt3r::ByteSpan ram,const Race& race,const gt3r::Volume& v
     // The existing held-note update also handles inverted levels.
     // Exercise all 12-bit input values on each side, including unity.
     const u32 send=base+0xb8,note=driver.r32(send+0x18);
+    unsigned held=0;
     for(int i=-4096;i<=4096;++i) {
         const float side=float(i)/4096;
         driver.call(0x42ddb8,{Arg::ptr(send),Arg::integer(0x7ffffffe),Arg::integer(0),Arg::integer(0x40),
                               Arg::flt(side),Arg::flt(-side),Arg::flt(1)});
         match("held L",i,u16(audio::SoundDriver::note_gain(side)),driver.r16(note+0x1c));
         match("held R",i,u16(audio::SoundDriver::note_gain(-side)),driver.r16(note+0x20));
+        ++held;
     }
-    std::cout<<"held=8193 tunnel-voices=";
+    std::cout<<"held="<<held<<" tunnel-voices=";
     for(size_t i=0;i<peaks.size();++i)std::cout<<(i?",":"")<<peaks[i];
     std::cout<<" ambience="<<courses<<" emitters="<<emitters<<" gated="<<gates<<" points="<<points
              <<" samples="<<ticks<<" split="<<split<<" ground="<<probes<<" staged="<<synthetic

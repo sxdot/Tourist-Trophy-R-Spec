@@ -1,6 +1,7 @@
+diff --git a/app_xr.cpp b/app_xr.cpp
 --- a/app_xr.cpp
 +++ b/app_xr.cpp
-@@ -1,14 +1,12 @@
+@@ -1,15 +1,13 @@
  // VR headsets (Meta Quest, PC VR) through the shared engine's OpenXR session (its src/xr and docs/dev/VR.md; docs/VR.md here):
  // the game draws its frames as always, into the session's canvas instead of the window, and the headset shows the canvas on a
 -// large virtual screen in front of the player. While the player drives, the race draws each eye instead (app/race_vr.cpp) and
@@ -8,16 +9,17 @@
 +// large virtual screen in front of the player. While the player drives, the race draws each eye instead (game/race.cpp) and
 +// the canvas holds its display, on a panel in front of the bike. The controllers are a virtual pad, and the right one points at
  // the screen like a mouse. Only builds with GT3R_XR have it.
-
+ 
  #include "gt4r/app/app.h"
-
+ 
  #if GT3R_XR
--
+ 
 -#include "gt4r/app/updates.h"
-
+-
  #include "base/file.h"
  #include "base/log.h"
-@@ -69,7 +67,7 @@
+ #include "formats/png_writer.h"
+@@ -69,7 +67,7 @@ std::optional<SDL_AppResult> App::xr_begin_frame() {
  void App::xr_input(double dt) {
      // The menus' pointer, except while driving (the right trigger is the throttle there).
      const Screen* top = screens_.empty() ? nullptr : screens_.back().get();
@@ -26,9 +28,10 @@
      xr_->update_input(dt, pointer);
      SDL_UpdateJoysticks(); // (the virtual pad's new state, this frame)
      xr_pointer();
+diff --git a/settings_vr.cpp b/settings_vr.cpp
 --- a/settings_vr.cpp
 +++ b/settings_vr.cpp
-@@ -53,8 +53,7 @@
+@@ -53,8 +53,7 @@ void vr_display_rows(App& app, PageRows& rows) {
              a->set_xr_settings(n);
          };
          vr.choice("Races", {"On the screen", "In 3D"}, s.stereo, [set](size_t i) { set([&](Settings& n) { n.stereo = i == 1; }); });
@@ -38,7 +41,7 @@
          vr.choice("Steering", {"Thumbstick", "Both grips: a wheel"}, s.wheel, [set](size_t i) { set([&](Settings& n) { n.wheel = i == 1; }); });
          static constexpr int kDegrees[] = {180, 270, 360, 540, 900};
          size_t di = 0;
-@@ -67,11 +66,6 @@
+@@ -67,11 +66,6 @@ void vr_display_rows(App& app, PageRows& rows) {
          vr.slider("Screen distance", s.screen_distance, 1.0f, 6.0f, 0.2f, [](float v) { return metres(v); }, [set](float v) { set([&](Settings& n) { n.screen_distance = v; }); });
          vr.slider("Race display size", s.hud_width, 0.6f, 3.0f, 0.1f, [](float v) { return metres(v); }, [set](float v) { set([&](Settings& n) { n.hud_width = v; }); });
          vr.slider("Race display distance", s.hud_distance, 0.6f, 3.0f, 0.1f, [](float v) { return metres(v); }, [set](float v) { set([&](Settings& n) { n.hud_distance = v; }); });

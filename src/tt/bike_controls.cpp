@@ -1,4 +1,5 @@
 #include "tt/bike_controls.h"
+#include "tt/bike_driver.h"
 
 #include "tt/bike_tire.h"
 #include "gt4r/sim/rules_steer.h"
@@ -146,6 +147,7 @@ F unit(F v) {return v>one?one:v<zero?zero:v;}
 struct Pace {F throttle,brake;};
 
 // 2EEFB8. The gear-zero case has no ordinary forward speed ratio.
+// It has its own mass-based reverse speed controller.
 Pace maintain(const Input& b,F target) {
     const auto s=b.state,p=b.params;
     const F total=s(0x508)+s(0x50c);
@@ -158,6 +160,8 @@ Pace maintain(const Input& b,F target) {
     return {unit(limit),unit((past-five)/ten)};
 }
 } // namespace
+
+F hold_speed(const Input& b,F speed) {return maintain(b,speed).throttle;}
 
 // 2EF3F8 and 2EF5E0. Start pace belongs to the slot in the
 // conductor. It can end even when a fallen bike bypasses all caps.

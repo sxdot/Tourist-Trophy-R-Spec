@@ -1,6 +1,7 @@
+diff --git a/sparks.cpp b/sparks.cpp
 --- a/sparks.cpp
 +++ b/sparks.cpp
-@@ -13,15 +13,13 @@
+@@ -13,15 +13,13 @@ namespace gt3r::race {
  
  namespace {
  
@@ -22,7 +23,7 @@
  
  // GS colour (0x80 = 1.0 under MODULATE) to ours (255 = 1.0), alpha 1: the blend ignores it.
  u32 vertex_colour(u32 gs) {
-@@ -33,19 +31,19 @@
+@@ -33,19 +31,19 @@ render::Vec3 lerp(const render::Vec3& a, const render::Vec3& b, float t) { retur
  
  } // namespace
  
@@ -38,17 +39,17 @@
 -            const float f = (p.t - life) / (p.t - k.t);
 -            c[0] = p.r * (1 - f) + k.r * f, c[1] = p.g * (1 - f) + k.g * f;
 -            c[2] = p.b * (1 - f) + k.b * f, c[3] = p.a * (1 - f) + k.a * f;
+-        }
 +        const auto& k = kKeys[i];
 +        if (!(F::raw(k[4]) < F(life))) continue;
 +        const auto& p = i ? kKeys[i - 1] : k;
 +        const F f = i ? (F::raw(p[4]) - F(life)) / (F::raw(p[4]) - F::raw(k[4])) : F{};
-+        u32 out = 0;
+         u32 out = 0;
+-        for (int j = 0; j < 4; ++j) out |= (u32(s32(c[j] * 127.5f)) & 0xFFu) << (8 * j);
 +        for (int j = 0; j < 4; ++j) {
 +            const F c = F::raw(p[j]) * (F(1.f) - f) + F::raw(k[j]) * f;
 +            out |= (u32(ee::to_int(c * F(127.5f))) & 0xffu) << (8 * j);
-         }
--        u32 out = 0;
--        for (int j = 0; j < 4; ++j) out |= (u32(s32(c[j] * 127.5f)) & 0xFFu) << (8 * j);
++        }
          return out;
      }
      return 0;

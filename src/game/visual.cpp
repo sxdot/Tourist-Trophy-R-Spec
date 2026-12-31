@@ -114,7 +114,8 @@ void Human::update(const std::map<std::string,Mat4>& nodes) {
         if(it!=nodes.end())stage[i]=it->second;
     }
     origin={};
-    on_stage=dirty=true;
+    on_stage=true;
+    dirty={true,true};
 }
 
 void Human::update(const RidingRecord& pose) {
@@ -124,7 +125,7 @@ void Human::update(const RidingRecord& pose) {
     origin={pose.values[5].host(),pose.values[6].host(),pose.values[7].host()};
     local.values[5]=local.values[6]=local.values[7]={};
     solve_rider(actual,rider_targets(local,actual));
-    dirty=true;
+    dirty={true,true};
 }
 
 void Human::update(const posture::Skeleton& world) {
@@ -135,30 +136,32 @@ void Human::update(const posture::Skeleton& world) {
     const auto p=world[posture::kPelvis].pos;
     origin={p.x.host(),p.y.host(),p.z.host()};
     for(auto& bone:actual.bone)bone.pos=bone.pos-p;
-    dirty=true;
+    dirty={true,true};
 }
 
-void Human::pose() {
-    if(!dirty || (hold && posed))return;
-    for(auto& p:parts) if(p.skin) {
+void Human::pose(bool shadow) {
+    bool& moved=shadow?dirty.shadow:dirty.suit;
+    bool& shaped=shadow?posed.shadow:posed.suit;
+    if(!moved || (hold && shaped))return;
+    for(auto& p:parts) if(p.skin && p.shadow==shadow) {
         for(size_t i=0;i<p.bones.size();++i) {
             const auto& b=p.bones[i];
             p.palette.at(b.index)=bone(p.nodes[i])*b.inverse_bind;
         }
-        p.skin->show(p.palette,p.meshes[0]);
+        p.skin->apply(p.palette,p.meshes[0]);
         if(!p.gpu->update_geometry(p.meshes))throw FormatError("Unable to upload rider");
     }
-    dirty=false;
-    posed=true;
+    moved=false;
+    shaped=true;
 }
 void Human::cast(Items& items,const Projection& projection) {
     if(projection.alpha<.005f)return;
-    pose();
+    pose(true);
     for(const auto& p:parts)if(p.shadow)projection.draw(items,p.gpu.get(),translate(origin));
 }
 
 void Human::draw(Items& items,bool hide_head) {
-    pose();
+    pose(false);
     for(const auto& p:parts) {
         if(p.shadow || (hide_head && p.node==posture::kCranium))continue;
         Mat4 at{};
@@ -171,7 +174,10 @@ void Human::draw(Items& items,bool hide_head) {
 }
 
 BikeVisual::BikeVisual(GpuContext& gpu,gt3r::Vfs& vfs,const Outfit& kit,ByteSpan car,ByteSpan colors,int paint,bool frame_alpha,const CourseScene* scene,bool menu,int number,bool tandem):
-    model(painted_bike(vfs,car,colors,paint,0,number,frame_alpha)),human(gpu,vfs,kit,0,menu,shadow_color(scene)),track(scene) {
+    human(gpu,vfs,kit,0,menu,shadow_color(scene)),track(scene) {
+    if(!menu)detail=BikeDetail::read(car);
+    auto levels=painted_levels(vfs,car,colors,paint,0,menu?1:detail.levels(),number,frame_alpha);
+    model=std::move(levels[0]);
     if(tandem) {
         // 36A790..36A7FC selects just the shadow and the complete rear suit.
         Outfit rear;
@@ -196,11 +202,10 @@ BikeVisual::BikeVisual(GpuContext& gpu,gt3r::Vfs& vfs,const Outfit& kit,ByteSpan
         for(int i=0;i<Motorcycle::Count;++i)if(!model.parts[i].meshes.empty())
             pieces[i]=std::make_unique<GpuModel>(gpu,model.parts[i]);
     } else {
-        detail=BikeDetail::read(car);
         BikeDetail::Parts data;
         detail.append(data,model,0);
         for(int lod=1;lod<detail.levels();++lod) {
-            auto level=painted_bike(vfs,car,colors,paint,lod,number,frame_alpha);
+            auto level=std::move(levels[size_t(lod)]);
             if(track)lighting::reflections(level,*track);
             detail.append(data,level,lod);
         }
@@ -261,8 +266,7 @@ void BikeVisual::show_riders(const tt::race::Session& race,size_t slot) {
     }
 }
 
-void BikeVisual::update(const tt::race::Session& race,size_t slot,bool reset) {
-    const auto& bike=race.field.bikes.at(slot);
+void BikeVisual::update_machine(const motion::Machine& bike,bool reset) {
     if(reset)for(auto& wheel:wheels)wheel.sample={};
     const auto& s=bike.state;
     const float brake=std::max(s.get(0xc4),s.get(0x1b8));
@@ -273,6 +277,10 @@ void BikeVisual::update(const tt::race::Session& race,size_t slot,bool reset) {
     lit=motion::draw_mode(bike.input(),context)>=2;
     brake_strength=reset ? float(braking) : std::clamp(brake_strength+(braking?.25f:-.25f),0.f,1.f);
     model.instruments(s.get(0x650),s.get(0x5e0),brake,reset);
+}
+
+void BikeVisual::update(const tt::race::Session& race,size_t slot,bool reset) {
+    update_machine(race.field.bikes.at(slot),reset);
     show_riders(race,slot);
 }
 

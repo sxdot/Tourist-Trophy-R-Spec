@@ -7,12 +7,138 @@
 #include "tt/rider_skin.h"
 #include "gt4r/race/driver_figure.h"
 #include "gt4r/formats/course/course_file.h"
+#include "gt4r/formats/course/course_recipe.h"
+#include "gt4r/net/course_package.h"
+#include "gt4r/net/gamebanana_package.h"
 #include "net/relay_server.h"
+#include "vfs/gamebanana_install.h"
+#include "vfs/mod_archive.h"
+#include "tt/bike_tire.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstring>
+#include <filesystem>
 #include <iostream>
 #include <thread>
+
+namespace tt::online {
+// Follows a guest's guesses and can spoil the results it may take again.
+struct RaceProbe {
+    using State = tt::race::Session::Snapshot;
+    Race& race;
+    tt::race::Session& world;
+    static bool same(const State& a, const State& b) {
+        auto equal = [](const auto& x, const auto& y) { return !std::memcmp(&x, &y, sizeof(x)); };
+        for (size_t i = 0; i < a.bikes.size(); ++i) {
+            const auto &m = a.bikes[i], &n = b.bikes[i];
+            const auto &r = a.riders[i], &s = b.riders[i];
+            if (m.state.bytes != n.state.bytes || m.driver.bytes != n.driver.bytes || m.view.bytes != n.view.bytes ||
+                m.feedback.bytes != n.feedback.bytes || m.profile.bytes != n.profile.bytes || m.hull.bytes != n.hull.bytes ||
+                m.pace != n.pace || m.limit != n.limit || !(m.patch == n.patch) || r.seed != s.seed ||
+                !equal(r.riding.pose, s.riding.pose) || !equal(r.seated, s.seated) || !equal(r.motion, s.motion)) return false;
+        }
+        return a.seed == b.seed && a.steps == b.steps && a.clock.race == b.clock.race;
+    }
+    const State& confirmed() const { return race.predicted_.front().before; }
+    size_t ahead() const { return race.predicted_.size(); }
+    // The guesses of the moment, every pass simulated.
+    State full() {
+        const auto shown = world.capture();
+        const auto tick = race.tick_;
+        world.restore(confirmed());
+        race.tick_ = race.confirmed_;
+        for (const auto& p : race.predicted_) race.simulate(p.frame);
+        auto result = world.capture();
+        world.restore(shown);
+        if (race.tick_ != tick) throw std::runtime_error("guesses do not reach the current step");
+        return result;
+    }
+    // Passes taken from an earlier simulation, out of three a bike and step.
+    std::pair<unsigned, unsigned> reused() const {
+        std::pair<unsigned, unsigned> n{};
+        for (const auto& p : race.predicted_) {
+            if (p.record) n.first += p.record->reused;
+            n.second += 3 * unsigned(world.field.bikes.size());
+        }
+        return n;
+    }
+    // Simulates one step, then again with one input or one bike changed.
+    // The results it takes the second time must not hide the change.
+    void repeat(Race::Pad pad) {
+        const auto shown = world.capture();
+        const auto tick = race.tick_;
+        const auto frame = race.predicted_.back().frame;
+        tt::motion::StepRecord record;
+        auto run = [&](const State& from, const Race::Frame& f, tt::motion::StepRecord* r) {
+            world.restore(from);
+            race.tick_ = tick;
+            race.simulate(f, r);
+            return world.capture();
+        };
+        auto again = [&](const State& from, const Race::Frame& f, const char* changed) {
+            record.filled = false;
+            run(shown, frame, &record);
+            record.filled = true;
+            record.reused = 0;
+            const auto taken = run(from, f, &record);
+            if (!record.reused || !same(taken, run(from, f, nullptr))) throw std::runtime_error(std::string("a repeated step missed another ") + changed);
+        };
+        auto other = frame;
+        other.controls[0] = Race::encode(pad, false);
+        again(shown, other, "control");
+        for (size_t i = 0; i < shown.bikes.size(); ++i) {
+            auto moved = shown;
+            moved.bikes[i] = confirmed().bikes[i];
+            moved.contacts[i] = confirmed().contacts[i];
+            moved.riders[i] = confirmed().riders[i];
+            again(moved, frame, "bike");
+        }
+        // A computer rider follows the bike in driver slot 0x51 and looks at
+        // the nearest one. Moving either costs one of its passes, even
+        // when the move does not change what the rider does.
+        const size_t rider = race.round_.humans;
+        auto skipped = [&](bool leader, bool looks) {
+            unsigned total = 0;
+            for (size_t i = 0; i < shown.bikes.size(); ++i) if (i != rider) {
+                auto from = shown;
+                from.bikes[rider].driver.byte(0x51, leader ? int(i) : 0xff);
+                from.bikes[rider].state.byte(0x486, looks);
+                auto moved = from;
+                moved.bikes[i] = confirmed().bikes[i];
+                moved.contacts[i] = confirmed().contacts[i];
+                record.filled = false;
+                run(from, frame, &record);
+                record.filled = true;
+                record.reused = 0;
+                run(moved, frame, &record);
+                total += record.reused;
+            }
+            return total;
+        };
+        const auto alone = skipped(false, false);
+        if (skipped(true, false) + unsigned(shown.bikes.size()) - 1 != alone || skipped(false, true) + 1 != alone)
+            throw std::runtime_error("a computer rider's step missed another bike's move");
+        world.restore(shown);
+        race.tick_ = tick;
+    }
+    bool reusing() const { return race.reuse_; }
+    size_t records() const { return std::ranges::count_if(race.predicted_, [](const auto& p) { return p.record != nullptr; }); }
+    // Broken ones make the step they end up in fail.
+    void spoil(bool broken) {
+        for (auto& p : race.predicted_) if (p.record) for (auto& seat : p.record->seats) {
+            ++seat.forces.after.bytes[1]; // the bike's position
+            ++seat.wheels.after.bytes[5];
+            // A wheel's angle, far too large
+            if (broken) for (int i = 0; i < 2; ++i) seat.forces.after.bytes[tt::motion::wheel_offset(i) + 0x27] = 0x4b;
+            tt::RiderState rider;
+            std::memcpy(&rider, seat.pose_after.data(), sizeof(rider));
+            ++rider.seed;
+            std::memcpy(seat.pose_after.data(), &rider, sizeof(rider));
+        }
+    }
+};
+} // namespace tt::online
 
 namespace {
 using namespace tt::online;
@@ -20,6 +146,73 @@ using namespace std::chrono_literals;
 
 void check(bool ok, const std::string& why) {
     if (!ok) throw std::runtime_error(why);
+}
+
+// Emulate the TT catalog and a multi-course ZIP without opening a network connection.
+void gamebanana_course(gt3r::Volume& disc, gt4r::db::SpecDb& db) {
+    namespace gb = gt3r::gb;
+    namespace fs = std::filesystem;
+    const auto root = fs::temp_directory_path() / ("ttr-course-" + std::to_string(net::now_ms()));
+    check(fs::create_directory(root), "temporary course profile");
+    struct Cleanup {
+        fs::path path;
+        ~Cleanup() { std::error_code ec; fs::remove_all(path, ec); }
+    } cleanup{root};
+    const auto owner = root.generic_string() + "/", guest = owner + "guest/";
+    fs::create_directory(guest);
+    const auto bytes = [](std::string_view s) { return Bytes(s.begin(), s.end()); };
+    const auto zip = gt3r::write_zip({
+        {"club/mod.ini", bytes("[mod]\nname = Club\n")},
+        {"club/courses/club_ring.ini", bytes("[course]\nname = Club Ring\nbase = tt_tsukuba\n")},
+        {"extra/mod.ini", bytes("[mod]\nname = Extra\n")},
+        {"extra/courses/extra_ring.ini", bytes("[course]\nname = Extra Ring\nbase = tt_tsukuba\n")}});
+    const auto profile = bytes(R"({"_idRow":42,"_sName":"Course pack","_sInitialVisibility":"show","_aGame":{"_idRow":26838},
+        "_aFiles":[{"_idRow":99,"_sFile":"pack.zip","_sDownloadUrl":"https://gamebanana.com/dl/99",
+        "_sAvState":"done","_sAvResult":"clean","_sAnalysisState":"done","_sAnalysisResult":"ok","_nFilesize":)" +
+        std::to_string(zip.size()) + "}]}");
+    gb::Job job;
+    gb::Client client(26838, [&](const std::string& url, const gb::Job&, const gb::Sink& sink) -> gb::Response {
+        if (url.ends_with("/42/ProfilePage")) sink(profile);
+        else if (url == "https://gamebanana.com/dl/99") sink(zip);
+        else return {404, {}};
+        return {200, {}};
+    });
+    const auto mod = client.detail(job, 42);
+    auto preview = gb::prepare(job, client, owner, mod, mod.files.at(0));
+    gb::commit(job, owner, *preview);
+    gt3r::Vfs vfs(&disc);
+    vfs.set_course_recipes(gt4r::course::mod_course_recipes(&disc));
+    vfs.scan_mods(owner + "mods", nullptr);
+    gt4r::net::Member host;
+    host.course = "club_ring";
+    const auto course = gt3r::game::build_course_package(vfs, gt4r::net::gt4_course_format(), host.course);
+    const auto source = gt4r::net::GameBananaSources(owner).describe(host, db, vfs, course.offer.hash).course;
+    check(source == gb::Source{42, 99}, "TT browser receipt");
+    gt4r::net::GameBananaRequest request{gt4r::net::PackageKind::Course, source, false,
+                                         {{host.course, course.offer.hash, course.offer.size}}};
+    std::shared_ptr<gb::Preview> archive;
+    auto result = gt4r::net::download_packages(job, client, guest, disc, request, archive);
+    check(result.size() == 1 && result.front() == course.blob, "selected course from original ZIP");
+    check(!fs::exists(guest + "mods"), "ZIP contents installed before verification");
+    request.items.front().hash = std::string(64, '0');
+    try {
+        gt4r::net::download_packages(job, client, guest, disc, request, archive);
+    } catch (const gt3r::FormatError&) {
+        return;
+    }
+    throw std::runtime_error("accepted a different version of a course");
+}
+
+// Pump until ready() holds, failing with why after timeout_ms.
+auto waiter(auto pump, int timeout_ms) {
+    return [pump, timeout_ms](auto ready, const char* why) {
+        const auto end = net::now_ms() + timeout_ms;
+        while (!ready()) {
+            pump();
+            check(net::now_ms() < end, why);
+            std::this_thread::sleep_for(1ms);
+        }
+    };
 }
 
 struct Peer {
@@ -116,6 +309,51 @@ void disc_checks(const gt4r::DiscInfo& loaded) {
     unsupported(unknown);
 }
 
+// A guest a few steps ahead of a host who keeps steering. Results it takes
+// again must match a full simulation. Wrong ones may only show until they
+// are simulated again, and never in a confirmed state, even when the guess
+// they came from was right. One that makes a step fail does not end the race.
+void reuse(Peer& host, Peer& guest, auto wait) {
+    RaceProbe probe{*guest.race, *guest.world};
+    Race::Pad mine, theirs;
+    mine.flags = theirs.flags = 3;
+    mine.throttle = theirs.throttle = 4096;
+    unsigned taken = 0, passes = 0;
+    int wrong = 0, failed = 0, turn = 0;
+    auto ride = [&](int steps, int change, bool spoil) {
+        for (int i = 0; i < steps; ++i) {
+            while (probe.ahead() < 8) guest.race->step(mine, false);
+            const bool broken = spoil && i % 10 == 9, reusing = probe.reusing();
+            if (spoil) probe.spoil(broken);
+            if (change && i % change == 0) theirs.steer = ++turn % 60 * 20 - 590;
+            host.race->step(theirs, false);
+            const auto truth = host.world->capture();
+            wait([&] { return guest.race->confirmed() == host.race->confirmed(); }, "host decision");
+            check(probe.ahead() == 7 && RaceProbe::same(probe.confirmed(), truth), "confirmed state differs from the host's");
+            const auto n = probe.reused();
+            taken += n.first;
+            passes += n.second;
+            const bool same = RaceProbe::same(probe.full(), guest.world->capture());
+            check(same || spoil, "a reused result differs from its simulation");
+            wrong += !same;
+            // The guest drops its records when a guess fails.
+            if (broken && reusing && !probe.reusing()) ++failed, check(same && !probe.records(), "guesses not ridden again after one failed");
+        }
+    };
+    ride(90, 1, false);
+    check(taken * 2 > passes, "guest simulated unchanged bikes again");
+    mine.steer = 2000;
+    probe.repeat(mine);
+    mine.steer = 0;
+    ride(60, 2, true);
+    check(wrong > 0 && failed > 0, "spoiled results were never used");
+    ride(20, 0, false);
+    const auto corrections = guest.race->corrections();
+    ride(20, 0, false);
+    check(guest.race->corrections() == corrections && !probe.records(), "records kept while every guess is right");
+    std::cout << "guest: " << taken << " of " << passes << " passes reused, confirmed states unchanged\n";
+}
+
 void run(gt4r::Disc& image, gt4r::db::SpecDb& db, const tt::game::Catalog& catalog, bool via) {
     const auto& disc = image.volume();
     const auto& info = image.info();
@@ -141,14 +379,7 @@ void run(gt4r::Disc& image, gt4r::db::SpecDb& db, const tt::game::Catalog& catal
         if (!guest.error.empty()) throw std::runtime_error("guest: " + guest.error);
         if (!host.error.empty()) throw std::runtime_error("host: " + host.error);
     };
-    auto wait = [&](auto ready, const char* why) {
-        const auto end = net::now_ms() + 6000;
-        while (!ready()) {
-            pump();
-            check(net::now_ms() < end, why);
-            std::this_thread::sleep_for(1ms);
-        }
-    };
+    auto wait = waiter(pump, 6000);
     BikeChoice a, b;
     b.model = "ttya0030";
     b.control = 2;
@@ -157,6 +388,7 @@ void run(gt4r::Disc& image, gt4r::db::SpecDb& db, const tt::game::Catalog& catal
     Rules rules;
     rules.laps = 1;
     if (via) rules.ghost_ms = 20;
+    rules.hud_overlays = via ? net::HudPolicy::Player : net::HudPolicy::Full;
     rules.cpu.resize(2);
     rules.cpu[0].bike.model = "ttho0035";
     rules.cpu[1].bike.model = "ttka0017";
@@ -184,6 +416,7 @@ void run(gt4r::Disc& image, gt4r::db::SpecDb& db, const tt::game::Catalog& catal
         check(host.session.players().size() == 1, "incompatible disc occupied a place");
     }
     guest.session.set_clock_skew(120);
+    if (!via) guest.session.set_caps(net::kCaps); // older TT guest, strict settings length
     check(via ? guest.session.join_code(server, host.session.code(), "Guest", b.model, 0)
               : guest.session.join(address, "Guest", b.model, 0), "join");
     guest.lobby.select(b);
@@ -192,7 +425,7 @@ void run(gt4r::Disc& image, gt4r::db::SpecDb& db, const tt::game::Catalog& catal
     check(host.lobby.bike(1)->choice == b && guest.lobby.bike(0)->choice == a, "bike transfer");
     check(!host.lobby.all_ready(), "unready player");
     check(guest.lobby.rules().cpu == rules.cpu && guest.lobby.rules().wear == 1 &&
-          guest.lobby.rules().boost == 1, "host rules");
+          guest.lobby.rules().boost == 1 && guest.lobby.rules().hud_overlays == rules.hud_overlays, "host rules");
     if (via) check(!guest.session.link(0).direct && guest.session.via_server(), "relay path");
     guest.lobby.ready(true);
     wait([&] { return host.lobby.all_ready(); }, "ready");
@@ -204,8 +437,10 @@ void run(gt4r::Disc& image, gt4r::db::SpecDb& db, const tt::game::Catalog& catal
     net::CourseMod offer{std::string(64, 'a'), 33u << 20, "Club Circuit"};
     rules.wear = 2;
     rules.strict = true;
-    host.lobby.publish(rules, false, offer);
+    const gt3r::gb::Source source{42, 99};
+    host.lobby.publish(rules, false, offer, source);
     wait([&] { return guest.session.settings().course_mod == offer; }, "required course settings");
+    check(guest.session.settings().tt_course_source == (via ? source : gt3r::gb::Source{}), "course source negotiation");
     check(guest.lobby.rules() == rules && !guest.session.course_ready() && !host.lobby.all_ready(),
           "course and rider rules must change together");
     guest.session.set_ready(true);
@@ -217,6 +452,7 @@ void run(gt4r::Disc& image, gt4r::db::SpecDb& db, const tt::game::Catalog& catal
     offer.hash = std::string(64, 'b');
     host.lobby.publish(rules, false, offer);
     wait([&] { return guest.session.settings().course_mod == offer; }, "replacement course");
+    check(!guest.session.settings().tt_course_source, "stale course source");
     guest.session.confirm_course(previous);
     check(!guest.session.course_ready() && !host.session.course_ready() && !host.lobby.all_ready(),
           "stale course confirmation");
@@ -257,6 +493,8 @@ void run(gt4r::Disc& image, gt4r::db::SpecDb& db, const tt::game::Catalog& catal
         check(host.race->digest() == guest.race->digest(), "starting worlds differ");
         wait([&] { return host.race->phase() == Race::Phase::Riding && guest.race->phase() == Race::Phase::Riding; },
              "shared Go");
+        check(host.session.race_hud_policy() == rules.hud_overlays &&
+              guest.session.race_hud_policy() == rules.hud_overlays, "HUD rule changed at race start");
     };
     begin(false);
     Race::Pad pad;
@@ -296,13 +534,15 @@ void run(gt4r::Disc& image, gt4r::db::SpecDb& db, const tt::game::Catalog& catal
     host.session.set_loss(0);
     guest.session.set_loss(0);
     if (!via) {
+        reuse(host, guest, wait);
+        const auto late = host.race->confirmed() + 30;
         // Advance the host without polling, so this control change
         // arrives after its intended step even on a fast loopback link.
         for (int i = 0; i < 6; ++i) host.race->step(pad, false);
         guest.race->step(pad, false);
         wait([&] {
             host.race->step(pad, false);
-            check(host.race->confirmed() < 230, "late control change lost");
+            check(host.race->confirmed() < late, "late control change lost");
             return !host.world->field.bikes[1].state.bytes[0x462];
         }, "late guest input");
     }
@@ -354,14 +594,7 @@ void full_room(gt4r::Disc& image, gt4r::db::SpecDb& db, const tt::game::Catalog&
             if (host.session.active() && peer->race && !peer->race->message().empty()) throw std::runtime_error(peer->race->message());
         }
     };
-    auto wait = [&](auto ready, const char* what) {
-        const auto end = net::now_ms() + 90000;
-        while (!ready()) {
-            pump();
-            check(net::now_ms() < end, what);
-            std::this_thread::sleep_for(1ms);
-        }
-    };
+    auto wait = waiter(pump, 90000);
     BikeChoice bike;
     check(host.session.host(0, "Host", bike.model, 0), "open full room");
     host.lobby.select(bike);
@@ -562,6 +795,7 @@ int main(int argc, char** argv) try {
     net::Session session;
     Lobby lobby(session, db, catalog, image->info());
     std::cout << "Online group " << lobby.disc().name << " (" << lobby.disc().id << ")\n";
+    gamebanana_course(disc, db);
     catalog_checks(db, catalog, lobby);
     skins(disc);
     layouts(disc, db, catalog, lobby);

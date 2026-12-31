@@ -129,8 +129,8 @@ public:
             U kind=vu?vector(op,special):scalar(op);
             if(kind==Skip)continue;
             if(vu)kind|=Vu;
-            // MADD.S and MSUB.S read ACC but write fd. The four
-            // accumulator destinations have no overlap with fs or ft.
+            // MADD.S and MSUB.S read ACC but write fd. The scalar
+            // instructions that write ACC have no overlap with fs or ft.
             if((!vu && func>=0x18 && func!=0x1c && func!=0x1d) || (special && op<0x38))kind|=Acc;
             else if(!special) {
                 if(fd==fs && kind!=Sqrt)kind|=Left;

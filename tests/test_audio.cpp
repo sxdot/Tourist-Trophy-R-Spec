@@ -42,6 +42,38 @@ struct Output {
     }
 };
 
+// The motorcycle's shift transient and the engine layers are independent.
+// Use the same banks and listener for both runs, reloading after changing the mod.
+void mod_mix(gt3r::Volume& vol,const audio::CarSoundFiles& files) {
+    gt3r::Vfs vfs(&vol);
+    const auto render=[&] {
+        Output out;
+        auto lib=std::make_shared<audio::SoundLibrary>(vfs);
+        audio::CarSound car(vfs,out.mixer,&out.driver,lib);
+        auto mix=std::make_shared<audio::RaceMix>();
+        mix->tables=tt::race::sound_tables();
+        car.set_mix(mix);
+        check(car.load(files),"Mod test motorcycle banks");
+        audio::CarSoundState bike;
+        bike.engine_level=bike.exhaust_level=64;
+        bike.rpm=6000;
+        bike.shift_change=true;
+        bike.bank_gain=.5f;
+        audio::SoundListener camera;
+        camera.kind=audio::SoundListener::Kind::InCar;
+        car.update(bike,camera,true);
+        return car.report();
+    };
+    const auto stock=render();
+    gt3r::ModInfo mod;
+    mod.sound_gains={{"shift_change",0},{"exhaust",.25f}};
+    vfs.apply_mods({mod});
+    const auto adjusted=render();
+    check(stock.notes==1 && adjusted.notes==0,"Mute only the shift effect");
+    check(stock.engine_gain>0 && adjusted.engine_gain==stock.engine_gain &&
+          stock.exhaust_gain>0 && adjusted.exhaust_gain==stock.exhaust_gain*.25f,"Exhaust gain during shift");
+}
+
 // Exercise the actual GT4R mixer's gain rows, placements and pitch.
 // x-right, y-up, forward -z. After a cut the first sample has no shift.
 void listener_checks(audio::CarSound& car,audio::CarSoundState bike) {
@@ -194,8 +226,6 @@ void director_checks(gt3r::Vfs& vfs,const std::string& path,const std::string& r
     check(music.markers.at.empty() && music.now==0 && !music.tick(clock),"Changing track");
 }
 
-// Run the TT startup script, then capture the same stream requests as
-// AppSound. No platform audio device is needed for the stream selection.
 // Leave the engine players and the music silent. Only a course
 // effect can account for the signal on either side of the mixer.
 void course_audio(const gt3r::Volume& vol,gt3r::Vfs& vfs,const std::shared_ptr<audio::SoundLibrary>& lib) {
@@ -548,6 +578,7 @@ int main(int argc,char** argv)try{
         const auto eq=tt::stock_bike(db,model.label);
         const auto files=audio::car_sound_files(db,eq);
         tt::race::BikeSound source;
+        if(&model==&bikes.front())mod_mix(vol,files);
         check(vfs.exists(files.engine)&&vfs.exists(files.exhaust),"Missing bank "+model.label);
         game.field.bikes.clear();
         auto& bike=game.field.bikes.emplace_back();

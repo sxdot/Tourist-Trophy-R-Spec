@@ -1,4 +1,5 @@
 #include "tt/rider_gaze.h"
+#include "tt/rider_spring.h"
 
 #include "base/ee_math.h"
 
@@ -28,18 +29,6 @@ constexpr F kHalf = F::raw(0xbf000000);          // -0.5
 constexpr F kBehind = F::raw(0x3f3504f3);        // 0.70710677
 constexpr F kEdge = F::raw(0x3f5db3d7);          // 0.8660254 (sin 60 deg)
 constexpr F kHalfPiBits = F::raw(0x3fc90fda);
-
-// 3BA9A4..3BAAE0 for one axis. acc is the stack word sp+8D0/8E0/8F0: +0 on entry
-// (f20 = 0 stored at 3B9B8C/3B9BAC/3B9BD0, or the reset at 3BA84C) and +0 again at
-// exit (f21 at 3BAA48/3BAA94/3BAAE0). The spring terms of all three axes are formed
-// first (3BA994..3BAA00); the axes are independent, so the order does not matter.
-void follow(F& x, F& v, F goal, F dt) {
-    F acc = kZero;
-    acc = acc + ((goal - x) * kStiff);
-    acc = acc - (v * kStiffDamping);
-    v = v + (acc * dt);
-    x = x + (v * dt);
-}
 
 // 3E9C18: turn about Y by the full angle with 4A6328. y is kept.
 V3 turn_y(V3 v, F angle) {
@@ -186,9 +175,13 @@ RiderGazeResult rider_gaze(const RiderGaze& state, const RiderGazeInput& in) {
     r.turn = look_turn(in.roll);
     s.target = posture::rotate(r.turn, r.look);           // 450CB8 -> sp+980 -> sp+970 -> J+13C
 
-    follow(s.point.x, s.velocity.x, s.target.x, in.step);
-    follow(s.point.y, s.velocity.y, s.target.y, in.step);
-    follow(s.point.z, s.velocity.z, s.target.z, in.step);
+    // 3BA9A4..3BAAE0 for each axis. acc is the stack word sp+8D0/8E0/8F0: +0 on entry
+    // (f20 = 0 stored at 3B9B8C/3B9BAC/3B9BD0, or the reset at 3BA84C) and +0 again at
+    // exit (f21 at 3BAA48/3BAA94/3BAAE0). The spring terms of all three axes are formed
+    // first (3BA994..3BAA00); the axes are independent, so the order does not matter.
+    riding::follow(s.point.x, s.velocity.x, s.target.x, kStiff, kStiffDamping, in.step);
+    riding::follow(s.point.y, s.velocity.y, s.target.y, kStiff, kStiffDamping, in.step);
+    riding::follow(s.point.z, s.velocity.z, s.target.z, kStiff, kStiffDamping, in.step);
     r.source = source;
     return r;
 }

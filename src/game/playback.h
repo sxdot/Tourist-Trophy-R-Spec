@@ -37,6 +37,7 @@ protected:
     float look=0;
     void dive(const gt4r::race::ReplayScript&);
     int subject=0;
+    bool manual_camera=false;
     std::optional<tt::replay::TitleFocus> title_focus;
     ViewPose shot{};
     void say(const char*);
@@ -45,6 +46,13 @@ public:
     bool begin_view_step(const gt4r::race::ReplayScript&,bool reset,bool opening);
     u32 frame()const{return race.field.steps;}
     int target()const{return subject;}
+    bool can_direct()const{return !manual_camera && !view.ride_on() && !is_dive() && !title_focus;}
+    void direct(int index,int camera) {
+        if(!can_direct() || index<0 || size_t(index)>=race.entries.size())return;
+        if(subject!=index)mention=4;
+        subject=index;
+        tv.request(camera-1);
+    }
     bool silent()const{return muted;}
     bool is_dive()const{return view.style()==gt4r::race::ReplayStyle::Dive;}
     bool shows_instruments()const{return view.display();}

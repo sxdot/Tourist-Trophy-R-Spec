@@ -42,6 +42,26 @@ void hubs(Machine& m) {
     }
 }
 
+} // namespace
+
+void settle(Machine& m) {
+    auto& s=m.state;
+    const auto p=m.input().params;
+    const auto g=ground(m.input(),true); // 302AA0
+    for (u32 k=0;k<3;++k) s.put(0x30+4*k,g.position[k]);
+    matrix(s,0x3c,g.basis);
+    s.put(0x594,g.pitch);
+    s.put(0x598,g.bank);
+    s.put(0x58c,s(0x598));
+    s.put(0x6a8,one);
+    s.put(0x588,s(0x594));
+    s.put(0x588,s(0x588)+gt4r::race::posture::atan2(p(0x40)-p(0x44),p(0x18)));
+    matrix(s,0xc,axes(s(0x588),s(0x58c),s(0x590)));
+    s.put(8,s(0x38)+p(0x3c)/s(0x2c));
+    hubs(m);
+}
+
+namespace {
 // 30AA68.
 void peak(Fields& s,F v) {
     const F high=s(0x5e4);
@@ -146,27 +166,12 @@ Placement position(Machine& m,const RoadGround& road,F x,F y,F h,F heading,u32 h
         s.put(w,rest_steer(p,i));
         s.put(w+0x1c,zero);
         s.put(w+0x18,zero);
-        if (d.word(0x98)==2) { // 2EF9A0
-            s.put(w+0x18,zero);
-            s.put(w+0x1c,s(w));
-        }
+        if (d.word(0x98)==2) s.put(w+0x1c,s(w)); // 2EF9A0
         s.put(w+4,rest_camber(p,i));
         s.put(w+8,zero); // 312B78
     }
 
-    const auto g=ground(m.input(),true); // 302AA0
-    for (u32 k=0;k<3;++k) s.put(0x30+4*k,g.position[k]);
-    matrix(s,0x3c,g.basis);
-    s.put(0x594,g.pitch);
-    s.put(0x598,g.bank);
-    s.put(0x6a8,g.cosine);
-    s.put(0x58c,s(0x598));
-    s.put(0x6a8,one);
-    s.put(0x588,s(0x594));
-    s.put(0x588,s(0x588)+gt4r::race::posture::atan2(p(0x40)-p(0x44),p(0x18)));
-    matrix(s,0xc,axes(s(0x588),s(0x58c),s(0x590)));
-    s.put(8,s(0x38)+p(0x3c)/s(0x2c));
-    hubs(m);
+    settle(m);
     if (course_type==2) s.put(0x4c4,zero);
     else m.distance(road);
     s.number(0x644,int(s.read().word(0x4c8)));
@@ -277,8 +282,7 @@ void launch(Machine& m,F v) {
     const u8 kind=p.byte(0x252);
     if (kind==1 || kind==7) { // 39F048
         const F omega=s(0x51c),limit=engine(0x270);
-        if (omega<limit) s.put(0x538,one);
-        else {
+        if (!(omega<limit)) {
             s.put(0x538,limit/omega);
             const F lowest=p(0x280+4*p.byte(0x242));
             if (s(0x538)<lowest) s.put(0x538,lowest);
@@ -332,7 +336,6 @@ void reset_view(Machine& m) {
     v.put(0x24,zero);
     v.put(0x20,zero);
     v.put(0x28,zero);
-    v.put(0x2c,zero);
     // 2FD3A0. Layout 1 starts with one.
     v.put(0x2c,blend(0x828,0x58c)*m.rules->tuning(0x2e58));
 }

@@ -129,7 +129,7 @@ LimbCorrections limit_limbs(std::array<Body, nodes.size()>& body, const LimbCloc
     if ((v0.x * v0.x) + (v0.z * v0.z) < min_speed_sq) return done;
 
     // 334C84..334DD8. Two diagonals of the pelvis in its XY plane against
-    // its own velocity choose the limbs. NaN falls through to the style.
+    // its own velocity choose the limbs. da < 0 with 0 <= db falls through to the style.
     const auto& q0 = body[0].rotation;
     const auto a = rotate(q0, {diagonal, diagonal, f(0)});
     const auto b = rotate(q0, {diagonal, -diagonal, f(0)});

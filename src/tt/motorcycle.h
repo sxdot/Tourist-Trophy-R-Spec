@@ -3,6 +3,7 @@
 #include "tt/bike_rig.h"
 #include "scene/model.h"
 #include "gt4r/formats/model/model_script.h"
+#include <vector>
 
 namespace tt {
 namespace motion {struct BikeJoints;}
@@ -30,6 +31,10 @@ struct Motorcycle {
     static std::string plate(gt3r::ByteSpan file,int number=-1);
     static Motorcycle read(gt3r::ByteSpan file, gt3r::ByteSpan paint, unsigned color, int lod = 0,
                            gt3r::ByteSpan plate_texture = {}, bool frame_alpha = false);
+    // Detail levels first..first+count-1. They draw the same converted model
+    // sets, so reading them together costs little more than reading one.
+    static std::vector<Motorcycle> levels(gt3r::ByteSpan file, gt3r::ByteSpan paint, unsigned color, int first, int count,
+                                          gt3r::ByteSpan plate_texture = {}, bool frame_alpha = false);
     std::array<Mat4, Count> transforms(const motion::BikeJoints&) const;
     std::array<Mat4, Count> transforms(float steer = 0) const;
     struct Stand {

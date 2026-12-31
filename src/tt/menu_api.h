@@ -26,7 +26,7 @@ class Menu {
     Kit equipment(const Gear&) const;
     Value rider(const Rider&) const;
     static Rider read_rider(const Value&);
-    Gear outfit(const Kit&) const;
+    Gear outfit(const Kit&,const Style&) const;
     static Value style(const Style&);
 public:
     Menu(gt4r::menu::Runtime&,const Events&);

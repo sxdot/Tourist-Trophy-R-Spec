@@ -3,8 +3,7 @@
 Bring two to sixteen copies of Tourist Trophy R-Spec, one rider per copy. Use the same
 build and **the same Tourist Trophy disc release** on each machine. TT uses
 the GT4 engine's lobby layout and networking, with its own sessions.
-The public 0.1.0 build uses protocol 8. Earlier 0.1.0 playtests cannot
-join these lobbies, even though the version number matches.
+Copies built on different engine versions cannot join each other's lobbies.
 
 From the title screen, press Select or tap **R-Spec Menu** to open the launcher.
 Choose **Online battle** just below **Quick race**. You can also launch directly.
@@ -101,11 +100,14 @@ or **Leave lobby** to decline. A conflicting copy stays untouched. Disable
 it before rejoining. The host can start once everyone has confirmed the
 course and is ready. Changing the course clears those confirmations.
 
-A package can be up to **128 MiB on a direct connection** or **32 MiB
-through the relay**. A code can connect riders directly. If a course is
-too large for the relay, install it before joining or connect directly.
-Only the selected recipe and its required mod files travel. Disc references
-are resolved on each player's machine.
+Course packages can be up to **128 MiB**. Host transfers through the relay
+are limited to **32 MiB**. For larger courses,
+install the course before joining or connect directly. A code can connect
+riders directly. Disc references are resolved on each player's machine.
+
+The download includes the course's menu details and the photos, thumbnails,
+maps and logos it references. Keep those PNG files inside the mod folder.
+Each can be up to 4 MiB and 2048 pixels per side.
 
 ## Set up the race
 
@@ -113,6 +115,10 @@ are resolved on each player's machine.
   with **Use course**. Set laps, boost, tire wear and strict judgment.
   **Ghost bikes** sets the maximum round trip to the host for bike contact.
   A stalled connection also temporarily disables contact.
+- **Race display mods** — Choose before guests ready up. **Off** (the default) keeps them off for everyone.
+  **Player only** allows local instruments and lap timing. **Full** adds opponent data for radar and timing towers.
+  Everyone sees the rule. Each rider must still turn on their own [display mods](GAME.md#race-display-mods).
+  Camera direction, results export and offline event presets stay disabled online.
 - **Bike rules** — Limit the field to street or racing bikes, set a power
   ceiling in PS, or restrict garage entries, tuning and tire compounds.
   With tuning off, allowed tire compounds can still be changed. The lobby
@@ -224,7 +230,9 @@ The [network test](../tests/test_online.cpp) runs independent sessions on
 loopback and exercises the bundled relay with direct connections disabled.
 It checks release matching by address and code, grid placement, bike
 setup limits, readiness, course changes, 16 players with 16 CPU bikes, a seventeenth join, delayed and lost
-packets, disconnections, retirement, a full lap and rematches.
+packets, disconnections, retirement, a full lap and rematches. It also
+checks that the results a guest reuses while correcting its prediction match
+a full simulation, and that spoiled ones never reach a confirmed step.
 
 ```sh
 ./tools/configure.sh

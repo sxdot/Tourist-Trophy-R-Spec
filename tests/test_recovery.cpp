@@ -111,7 +111,7 @@ Machine make_bike() {
     s.values(0x59c,{.2f,.3f,-.5f});
     s.put(0x4c4,55.3f);
     s.byte(0x69d,0);
-    s.half(0x69e,0);
+    s.half(0x69e,72);
     s.half(0x4cc,2);
     s.half(0x6a0,100);
     s.put(0x4f0,12.f);

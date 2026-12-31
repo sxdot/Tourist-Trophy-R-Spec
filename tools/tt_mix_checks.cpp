@@ -12,7 +12,6 @@
 namespace ttcheck {
 using namespace gt4r;
 using gt3r::diff::Arg;
-using gt3r::wr32;
 
 // The volume shown by Options goes through both the timer and the
 // final gain getter. Keep the original SDVL and option lookups here.
@@ -83,6 +82,8 @@ int race_level(Boundary& check,gt3r::Volume& volume) {
     return check.failed.empty() && dive && muted && muted<check.step?0:1;
 }
 
+// Use the captured player's real playlist and song IDs. Substitute only
+// stream I/O, the post-request audio poll and the result animation.
 int race_music(Boundary& check,gt3r::Volume& volume) {
     using audio::RaceMusic;
     auto& ref=check.ref;
@@ -138,12 +139,12 @@ int race_music(Boundary& check,gt3r::Volume& volume) {
         const auto expected=group<0?string{}:lib->stream_file(group,number);
         if(file!=expected && check.failed.emplace("music group").second)
             std::cerr<<"music request "<<check.step<<" native="<<file<<" original="<<expected<<'\n';
-        if(std::abs(original-level)>.000001f)
+        if(!(std::abs(original-level)<=.000001f))
             check.difference("stream gain",check.step,0,gt3r::ee::F(level).bits,gt3r::ee::F(original).bits);
         if(group>=0) {
             ref.call(0x2cfe88,{Arg::ptr(bgm)});
             const auto tick_level=gt3r::ee::F::raw(ref.fpr[0]).host();
-            if(std::abs(tick_level-level)>.000001f)
+            if(!(std::abs(tick_level-level)<=.000001f))
                 check.difference("sustained gain",check.step,0,gt3r::ee::F(level).bits,ref.fpr[0]);
         }
         if(group==2) {

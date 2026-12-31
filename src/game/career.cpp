@@ -138,7 +138,7 @@ void RaceProjects::qualify() {
     };
     track.reset();
     playing=true;
-    push(ride(host,std::move(run)));
+    push(ride(host,std::move(run),parts));
 }
 
 void RaceProjects::standings(const tour::Finish& f,const tour::Award& a) {

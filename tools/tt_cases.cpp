@@ -65,7 +65,7 @@ int contact_cases(const char* path) {
     }
     bool ok=checks.report(std::cout);
     ok=phases.report(std::cout) && ok;
-    unsigned mismatch=0,timed=0,flagged=0,rejected=0,objects=0;
+    unsigned mismatch=0,timed=0,flagged=0,rejected=0,objects=0,compared=0;
     // Check the race and license callbacks directly, also on rear contact,
     // near each integer threshold and during an existing penalty.
     const auto b=race.bike(),f=b+0x104;
@@ -94,12 +94,17 @@ int contact_cases(const char* path) {
         timed+=e.r16(f+0x62a)>1;
         flagged+=e.r8(f+0x64a) && i%13!=0;
         objects+=e.r16(c+0x24114)>i%4;
-        if (e.r8(f+0x4d3)!=z.invalid || e.r16(f+0x62a)!=z.ticks || e.r8(f+0x64a)!=z.flagged ||
-            e.r16(c+0x24114)!=z.objects) {
+        bool wrong=false;
+        const auto compare=[&](int native,int reference){wrong|=native!=reference;++compared;};
+        compare(e.r8(f+0x4d3),z.invalid);
+        compare(e.r16(f+0x62a),z.ticks);
+        compare(e.r8(f+0x64a),z.flagged);
+        compare(e.r16(c+0x24114),z.objects);
+        if (wrong) {
             if (++mismatch<=5) std::cerr<<"TT contact penalty case "<<i<<", kind "<<kind<<", part "<<part<<'\n';
         }
     }
-    std::cout<<"penalty.compared=65536\npenalty.mismatches="<<mismatch<<"\npenalty.timed="<<timed
+    std::cout<<"penalty.compared="<<compared<<"\npenalty.mismatches="<<mismatch<<"\npenalty.timed="<<timed
              <<"\npenalty.flagged="<<flagged<<"\npenalty.invalid="<<rejected<<"\npenalty.objects="<<objects<<'\n';
     ok=ok && !mismatch;
     return ok && checks.pairs && checks.holds?0:1;
@@ -346,12 +351,7 @@ int motion_cases(const char* path) {
         e.wf(f+0x73c,i&2?.51f:-.08f);
         e.wf(f+0x778,i&4?-.4f:.33f);
         call(0x302aa0,i&8);
-        for (u32 j=0;j<3;++j) e.wf(f+0x564+4*j,speeds[(i/3+2*j)%speeds.size()]);
-        if (i&128) {
-            e.wf(f+0x564,0);
-            e.wf(f+0x568,0);
-            e.wf(f+0x56c,0);
-        }
+        for (u32 j=0;j<3;++j) e.wf(f+0x564+4*j,i&128?0:speeds[(i/3+2*j)%speeds.size()]);
         e.w8(f+0x486,i&1);
         e.w8(f+0x4d2,i&2);
         e.w32(f+0x5f4,i&4?0x5f5e0fff:2);
@@ -472,19 +472,22 @@ int motion_cases(const char* path) {
         call(0x2f7428,i>>11);
         call(0x2f7870,i>>11);
     }
+    const auto scooter_gearbox=[&] {
+        e.w8(p+0x252,7);
+        e.w8(p+0x242,2);
+        e.wf(p+0x288,.32f);
+        e.wf(p+0x2c4,.12f);
+        e.wf(p+0x2c8,8.8f);
+        e.wf(p+0x2cc,.0103547f);
+    };
     for (int i=0;i<8192;++i) {
         reset();
         const bool scooter=i&4;
         if (scooter) {
-            e.w8(p+0x252,7);
-            e.w8(p+0x242,2);
-            e.wf(p+0x288,.32f);
+            scooter_gearbox();
             e.wf(p+0x29c,2);
             e.wf(p+0x2a0,1);
             e.wf(p+0x2a4,.2f);
-            e.wf(p+0x2c4,.12f);
-            e.wf(p+0x2c8,8.8f);
-            e.wf(p+0x2cc,.0103547f);
         }
         const u32 gear=i&8?0:scooter?1:1+(i/17)%6;
         e.w8(f+0x540,gear);
@@ -559,12 +562,7 @@ int motion_cases(const char* path) {
         reset();
         const bool scooter=i&16;
         if (scooter) {
-            e.w8(p+0x252,7);
-            e.w8(p+0x242,2);
-            e.wf(p+0x288,.32f);
-            e.wf(p+0x2c4,.12f);
-            e.wf(p+0x2c8,8.8f);
-            e.wf(p+0x2cc,.0103547f);
+            scooter_gearbox();
             e.wf(f+0x538,.41f);
         }
         e.w8(f+0x540,i&32?1:0);

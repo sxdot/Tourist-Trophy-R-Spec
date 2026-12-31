@@ -141,11 +141,6 @@ int director_checks(Boundary& check,gt3r::Volume& vol,gt4r::db::SpecDb& db,bool 
     std::array<Record,2> points{};
     std::array<float,2> x{},z{};
     std::array<u32,2> seats{};
-    auto fields=[](auto op) {
-        for(u32 j=0x194;j<=0x25c;j+=4)if((j<0x1a0 || j>=0x1b8) && j!=0x1c8)op(j);
-        op(0x29c);
-        op(0x2a0);
-    };
     for(u32 p=0;p<screens;++p) {
         const u32 q=seats[p]=camera(p);
         if(!q || e.r32(q)!=0x5c9c00 || e.r32(q+0x184)!=1)throw FormatError("Start in chase view");
@@ -153,10 +148,7 @@ int director_checks(Boundary& check,gt3r::Volume& vol,gt4r::db::SpecDb& db,bool 
         const u32 data=e.call(e.r32(methods+0x64),{Arg::ptr(model+e.r16(methods+0x60))}).v0.lo;
         if(!data || !e.r8(data))throw FormatError("Missing camera focus points");
         points[p]=record(data,4+e.r8(data)*24);
-        fields([&](u32 o){e.w32(q+o,0);});
-        e.w32(q+0x290,0);
-        e.w32(q+0x294,0x10000);
-        e.w32(q+0x2a8,0);
+        clear_camera(e,q);
         const auto f=check.race.bike(p)+0x104;
         x[p]=e.rf(f+0x7f0);
         z[p]=e.rf(f+0x7f8);
@@ -214,7 +206,7 @@ int director_checks(Boundary& check,gt3r::Volume& vol,gt4r::db::SpecDb& db,bool 
                 const auto& s=controls[p];
                 check.difference("resume mount",p,0x184,s.views[s.camera],e.r32(cam+0x184));
                 mounted.filters[p].configure(q,s.views[s.camera],s.rear);
-                fields([&](u32 o){check.difference("mounted filters",p,o,q.read().word(o),e.r32(cam+o));});
+                camera_fields([&](u32 o){check.difference("mounted filters",p,o,q.read().word(o),e.r32(cam+o));});
                 continue;
             }
             const auto idx=u32(shot.record()-script.records.data());
@@ -235,13 +227,7 @@ int director_checks(Boundary& check,gt3r::Volume& vol,gt4r::db::SpecDb& db,bool 
             check.difference("zoom",p,0x24,projection.zoom().bits,e.r32(cam+0x24));
             const F plane=F::raw(e.r32(manager+0xa80+0x44))*F::raw(e.r32(cam+0x1c));
             check.difference("near",p,0x1c,F(pose.near).bits,plane.bits);
-            e.w32(manager+0xa4c,p);
-            e.call(0x473178,{Arg::integer(1)});
-            e.call(0x4751fc,{});
-            e.call(0x31be88,{Arg::ptr(manager),Arg::flt(0.f)});
-            e.call(0x4752f8,{Arg::ptr(0x8f000)});
-            check.difference("director projection",p,0x14,projection.vertical_scale().bits,e.r32(0x8f014));
-            e.call(0x473178,{Arg::integer(0)});
+            check_projection(check,"director projection",manager,p,0x8f000,projection.vertical_scale().bits);
             e.w32(manager+0xa4c,screen);
             match("eye x",0x10,F(pose.eye.x));
             match("eye y",0x14,F(pose.eye.y));

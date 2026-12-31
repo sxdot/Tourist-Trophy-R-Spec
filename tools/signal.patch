@@ -1,6 +1,7 @@
+diff --git a/animated_models.h b/animated_models.h
 --- a/animated_models.h
 +++ b/animated_models.h
-@@ -62,7 +62,7 @@
+@@ -71,7 +71,7 @@ public:
      void tick(float seconds, std::span<const CarState> cars);
      // Once per drawn frame: the draw scripts run, and what each model's program reads of the
      // registers (its key shape, weights and moves) is kept for build.
@@ -9,9 +10,10 @@
      // The models as pose left them, a mesh each (Mesh::node its number in the set): each model's
      // key shape blended by its weight. `wanted`: by model number, the ones to make (empty: all).
      void build(std::vector<gt3r::scene::Mesh>& out, std::span<const u8> wanted) const;
+diff --git a/animated_models.cpp b/animated_models.cpp
 --- a/animated_models.cpp
 +++ b/animated_models.cpp
-@@ -613,7 +613,7 @@
+@@ -602,7 +602,7 @@ std::array<float, 16> AnimatedModels::move_matrix(std::span<const Move> moves) c
      return out;
  }
  
@@ -20,7 +22,7 @@
      const mdls::ScriptCallback cb = [&](u32 id, std::span<const u32> cells) { return ask(id, cells, cars); };
      poses_.resize(models_.size());
      auto weight = [&](int cell) { return cell >= 0 ? std::clamp(state_.register_f(u32(cell)), 0.0f, 1.0f) : 0.0f; };
-@@ -621,7 +621,7 @@
+@@ -610,7 +610,7 @@ void AnimatedModels::pose(std::span<const CarState> cars) {
          const Animated& a = models_[i];
          Pose& p = poses_[i];
          // Each model's draw script, then what its program reads of the registers (a later model's script may change them).
@@ -29,9 +31,10 @@
          p.key = -1;
          // A switch value without a case draws nothing.
          int k = a.switch_cell >= 0 && a.layers.empty() ? state_.register_i(u32(a.switch_cell)) : 0;
+diff --git a/course_scene.h b/course_scene.h
 --- a/course_scene.h
 +++ b/course_scene.h
-@@ -132,7 +132,7 @@
+@@ -132,7 +132,7 @@ public:
      // race, a step of it, and once per drawn frame their shapes as they are now (with the colors below).
      void restart_animations();
      void animate(float seconds, std::span<const CarState> cars);
@@ -40,9 +43,21 @@
      // The colors its texture sets animate (signs, lights, the start signal: docs/formats/course.md "Color animations"): a
      // run's start, `countdown` the seconds of its start's hold; a step of the race, the hold's too.
      void restart_colors(float countdown);
+diff --git a/course_scene.cpp b/course_scene.cpp
 --- a/course_scene.cpp
 +++ b/course_scene.cpp
-@@ -434,11 +434,11 @@
+@@ -424,9 +424,7 @@ void CourseScene::restart_animations() {
+ }
+ void CourseScene::begin_again() {
+     restart_animations();
+-    std::vector<gt3r::ClutPlayer> colors = clut_animations_.state();
+-    for (gt3r::ClutPlayer& c : colors) c.reset();
+-    clut_animations_.set_state(colors);
++    restart_colors(0);
+     for (AnimatedSet* a : {&animated_, &animated_sky_}) {
+         a->made.assign(a->made.size(), 0), a->frame_used.assign(a->frame_used.size(), 0);
+         a->all = false, a->prune_counter = 0;
+@@ -445,11 +443,11 @@ void CourseScene::set_animation_state(const AnimationState& s) {
      animated_.pose_dirty = true, animated_.fast_cache.valid = false;
      animated_sky_.pose_dirty = true, animated_sky_.fast_cache.valid = false;
  }
@@ -56,9 +71,10 @@
          animated_.pose_dirty = true;
          if (++animated_.prune_counter >= 60) {
              animated_.prune_counter = 0;
+diff --git a/gadget_bodies.h b/gadget_bodies.h
 --- a/gadget_bodies.h
 +++ b/gadget_bodies.h
-@@ -66,6 +66,9 @@
+@@ -80,6 +80,9 @@ public:
  private:
      bool ground_plane(Body& b, const course::Runway& road) const;
      void place(Body& b, const Gadgets::Kind& k, const course::Runway* road) const;

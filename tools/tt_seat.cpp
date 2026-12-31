@@ -3,7 +3,6 @@
 // as well as the six seat/chest outputs that reach inverse kinematics.
 #include "tt_rider.h"
 #include "tt/rider_shift.h"
-#include "tt/rider_grips.h"
 
 #include <iostream>
 #include <memory>

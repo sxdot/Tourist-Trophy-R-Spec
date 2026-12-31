@@ -35,6 +35,7 @@ struct DriverFrame {
     bool front, rear;
     F leader_speed, leader_contact;
 };
+struct StepRecord;
 struct Machine {
     BikeParameters params;
     Fields state{0x90c}, driver{0xf0}, view{0x30}, feedback{16}, profile{0xe0};
@@ -48,6 +49,7 @@ struct Machine {
     int driver_grip=0; // signed extra grip, only under automatic control
     const BikeRules* rules=&default_rules();
     bool event_setup=true; // pre-event-equipment logs skipped wear on driver targets
+    gt3r::rules::Driving event_driver; // rebuilt each tick for custom offline riders
     const Fields* wear=nullptr; // points to the session's event settings
     Conditions conditions()const;
     Input input() const;
@@ -93,6 +95,7 @@ struct Field {
     void report_contact(size_t index,int kind,int part,F strength);
     void integrate();
     void near();
-    void tick(std::span<const PadFrame> frames);
+    // A record takes the results of its last simulation of this step.
+    void tick(std::span<const PadFrame> frames,StepRecord* record=nullptr);
 };
 } // namespace tt::motion

@@ -51,7 +51,6 @@ int page_help(Boundary& check,gt3r::Volume& volume) {
         const auto w=ref.call(0x45f568,{Arg::ptr(renderer),Arg::ptr(text)}).f0;
         const F width(menu::layout_menu_text(s,style,0,0).width);
         check.difference("text width",++check.step,0,width.bits,w);
-        return width;
     };
     for(const auto& [key,s]:*page)if(key.starts_with("TOOLTIP|"))measure(s);
     for(const char* s:{"a","a■","■","■■","■a","a■a","■ a","a ■b"})measure(s);

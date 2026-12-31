@@ -224,7 +224,7 @@ void other_bike() {
     bikes[1].point = {f(100.05f), f(5), f(-40.05f)};
     r = rider_gaze(s, in);
     check(r.source == GazeSource::BikeNear && r.azimuth.bits == 0, "within 0.1 m: 0");
-    in.target_id = 300;
+    in.target_id = 259;
     r = rider_gaze(s, in);
     check(r.source == GazeSource::None && r.azimuth.bits == 0, "the id is a byte");
     in.bikes = {};

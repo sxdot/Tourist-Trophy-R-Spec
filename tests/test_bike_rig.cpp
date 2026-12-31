@@ -1,11 +1,13 @@
 // Synthetic records only. Run this test even when no disc is available.
 #include "tt/bike_rig.h"
+#include "tt/rider_skin.h"
 #include "tt/rider_targets.h"
 #include "tt/rider_fall.h"
 
 #include <cmath>
 #include <iostream>
 #include <limits>
+#include <random>
 
 namespace {
 using namespace gt3r;
@@ -193,8 +195,55 @@ void test() {
 }
 } // namespace
 
+// The drawn vertex against the program's own blend, in both stored layouts.
+void drawn_vertices() {
+    using namespace render;
+    namespace mdls = gt4r::mdls;
+    std::mt19937 random(1);
+    const auto pick = [&](int low, int high) { return low + int(random() % unsigned(high - low + 1)); };
+    const auto real = [&](float size) { return size * float(pick(-10000, 10000)) / 10000; };
+    for (int i = 0; i < 20000; ++i) {
+        mdls::Palette palette;
+        for (int k = 0; k < 19; ++k)
+            palette.push_back(translate({real(2), real(2), real(2)}) * rotate_y(real(3)) * rotate_x(real(3)) * rotate_z(real(3)));
+        mdls::SkinVertex v;
+        v.packed = i % 3 != 0;
+        v.scale = v.packed ? 1.f / 16384 : 1;
+        const bool sixteenths = i % 3 == 2;
+        if (sixteenths) v.weight_unit = 0x3C000000u;
+        const int whole = sixteenths ? 128 : 127;
+        const int used = pick(1, 4);
+        for (int k = 0, left = whole; k < used; ++k) {
+            const int weight = k + 1 == used ? left : pick(0, left);
+            left -= weight;
+            v.bones[k] = gt4r::u8(pick(0, 18));
+            v.iweight[k] = weight;
+            v.weights[k] = float(weight) / float(whole);
+        }
+        // An unused slot can name a bone the set does not have.
+        for (int k = used; k < 4; ++k) v.bones[k] = 255;
+        for (int k = 0; k < 3; ++k) {
+            v.ipos[k] = pick(-32768, 32767);
+            v.pos[k] = float(v.ipos[k]) / 16384;
+            v.inormal[k] = i % 100 ? pick(-127, 127) : 0;
+            v.normal[k] = float(v.inormal[k]) / 127;
+        }
+        if (i % 100 == 0) v.normal[1] = v.packed; // stored, but without length in the blend
+        const std::array move{real(.5f), real(.5f), real(.5f)};
+        float pos[3], normal[3], drawn[3], up[3];
+        mdls::blend(v, palette, pos, normal);
+        tt::DrawnVertex(v, move).blend(palette, drawn, up);
+        // Opposite bones can cancel a normal, which magnifies its rounding.
+        for (int k = 0; k < 3; ++k) {
+            check(std::abs(drawn[k] - (pos[k] + move[k])) < 4e-6f, "Drawn vertex position");
+            check(std::abs(up[k] - normal[k]) < 2e-4f, "Drawn vertex normal");
+        }
+    }
+}
+
 int main() {
     try {
+        drawn_vertices();
         test();
         moving_rider();
         fall_response();

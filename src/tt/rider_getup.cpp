@@ -1,4 +1,6 @@
 #include "tt/rider_getup.h"
+#include "tt/rider_clip.h"
+#include "tt/rider_velocity.h"
 
 namespace tt::fall {
 using namespace posture;
@@ -57,13 +59,7 @@ Quat GetUp::alignment(const Skeleton& current,const Scene& scene) const {
     const auto tilt=between_axes(axis_y(),normal);
     // 452DE8 calls the scalar 4509C0. Its accumulation order
     // differs from the vector-unit multiply in the body solver.
-    const Quat& a=tilt;
-    const Quat& b=yaw;
-    return writeback::normalized({
-        ((b.w*a.x+a.w*b.x)-b.y*a.z)+a.y*b.z,
-        ((b.w*a.y+a.w*b.y)+b.x*a.z)-a.x*b.z,
-        ((a.x*b.y-b.x*a.y)+b.w*a.z)+a.w*b.z,
-        ((a.w*b.w-a.x*b.x)-a.y*b.y)-a.z*b.z});
+    return writeback::normalized(quat_product(tilt,yaw));
 }
 
 // 3E4C78, 3E6650 -> 44DFA0. Axis order here differs from the
@@ -75,13 +71,7 @@ void GetUp::pose(Skeleton& current,Quat alignment,const Rotations& turns) const 
         const auto x=posture::atan2(m[5],m[8]);
         const auto y=posture::asin(-m[2]);
         const auto z=posture::atan2(m[1],m[0]);
-        F sx,cx,sy,cy,sz,cz;
-        ee::sincos(x*f(.5f),sx,cx);
-        ee::sincos(y*f(.5f),sy,cy);
-        ee::sincos(z*f(.5f),sz,cz);
-        const auto a=sx*cy,b=cx*cy,c=sx*sy,d=cx*sy;
-        const Quat q{a*cz-d*sz,d*cz+a*sz,b*sz-c*cz,b*cz+c*sz};
-        current[i].q=mul(alignment,q);
+        current[i].q=mul(alignment,clip::euler(x,y,z));
     }
     writeback::place_skeleton(current,origin);
 }

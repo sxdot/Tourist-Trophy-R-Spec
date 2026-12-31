@@ -90,7 +90,6 @@ Mat4 turn_matrix(Quat q) {
     m.m[0] = (kOne - yy) - zz, m.m[1] = xy + zw, m.m[2] = xz - yw;
     m.m[4] = xy - zw, m.m[5] = (kOne - zz) - xx, m.m[6] = yz + xw;
     m.m[8] = xz + yw, m.m[9] = yz - xw, m.m[10] = (kOne - xx) - yy;
-    m.m[12] = m.m[13] = m.m[14] = kZero;
     m.m[15] = kOne;
     return m;
 }

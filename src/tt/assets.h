@@ -69,14 +69,19 @@ inline const Release& release_for_volume(const gt3r::Volume& volume) {
     throw gt3r::FormatError("Missing Tourist Trophy database");
 }
 
+// A missing file reads as nullopt. Keep the volume alive for every read.
+inline gt4r::db::SpecDb::Reader volume_reader(const gt3r::Volume& volume) {
+    return [&volume](const std::string& path) -> std::optional<gt4r::Bytes> {
+        if (auto* e = volume.find(path)) return volume.read(*e);
+        return std::nullopt;
+    };
+}
+
 // Keep the volume alive for the database's lazy reads.
 inline gt4r::db::SpecDb database(const gt3r::Volume& volume) {
     using namespace gt4r;
-    return db::SpecDb([&volume](const std::string& path) -> std::optional<Bytes> {
-        if (auto* e = volume.find(path)) return volume.read(*e);
-        return std::nullopt;
-    }, [&volume](const std::string& path) { return volume.list_dir(path); },
-    db::names_language(release_for_volume(volume).language));
+    return db::SpecDb(volume_reader(volume), [&volume](const std::string& path) { return volume.list_dir(path); },
+                      db::names_language(release_for_volume(volume).language));
 }
 
 } // namespace tt

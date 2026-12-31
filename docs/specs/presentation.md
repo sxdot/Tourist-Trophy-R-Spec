@@ -857,8 +857,13 @@ restores them to the shared reader.
 | License | `license_start` | Stopped | Grade cue or `license_failed` |
 | Challenge | `start` | Stopped live, playlist in replay | Verdict below |
 
-`375CB8` plays a start cue for types 1 and 2. Rolling starts go
-directly to the riding request. `349A70` compares round to count.
+`375CB8` plays a streamed start cue for types 1 and 2. Rolling starts go
+directly to the riding request. The `count_s` effect is separate. A
+standing start plays it at the end of the countdown. A rolling start
+plays it when the player's entry posts START at handover, leaving the
+playlist at its current position.
+
+`349A70` compares round to count.
 The port recovers the final event from the recorded series so a
 replay does not depend on the current save. License `370EE0` and
 Challenge `348B30` convert a live playlist request to a stop.

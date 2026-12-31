@@ -65,10 +65,22 @@ bool Progress::owns(const string& label,int paint) const {
     return entry!=garage.end() && entry->second.contains(paint);
 }
 
-int Championship::points_for(int place) {
+int Championship::points_for(int place,std::span<const int> scale) {
     // SCUS-97502 186440 -> 40F140. The selector is zero based.
     static constexpr int value[]{10,6,4,3,2,1};
-    return place>=1 && place<=int(std::size(value))?value[place-1]:0;
+    if(scale.empty())scale=value;
+    return place>=1 && place<=int(scale.size())?scale[place-1]:0;
+}
+
+// In both a disc championship and a custom one, points belong to the
+// entrant, even when the rider moves to another grid position next time.
+void Championship::score(const Finish& f,std::span<const int> scale) {
+    if(points.size()!=f.places.size())throw FormatError("Championship field has changed");
+    for(size_t i=0;i<points.size();++i) {
+        const auto finish=f.places[i];
+        const int rank=f.failed?(i==0?0:finish-int(finish>f.places[0])):finish;
+        points[i]+=points_for(rank,scale);
+    }
 }
 
 // 3499E0 visits five opponent records, including unused zero slots.
@@ -263,11 +275,7 @@ Award Progress::finish(const Events& book,const Finish& f,bool championship,Deli
         prizes(book,f.key,f.paint,a,delivery);
     }
     if(championship) {
-        for(size_t i=0;i<cup.riders.size();++i) {
-            const auto finish=f.places[i];
-            const int rank=f.failed?(i==0?0:finish-int(finish>f.places[0])):finish;
-            cup.points[i]+=Championship::points_for(rank);
-        }
+        cup.score(f);
         a.points=cup.points;
         const auto& s=book.cup(cup.series);
         if(++cup.round==s.rounds.size()) {

@@ -1,5 +1,5 @@
 // Compare GT4's native road lookup with the US TT program on the same RNW4 data.
-#include "assets.h"
+#include "tt/assets.h"
 #include "base/file.h"
 #include "base/log.h"
 #include "gt4r/formats/course/course_file.h"

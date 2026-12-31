@@ -196,6 +196,13 @@ int bike_joints(Boundary& check,gt3r::Volume& volume,gt4r::db::SpecDb& db) {
             compare("callback z",at+8,col.z,e.vf[28+k][2]);
         }
     };
+    const auto callbacks=[&](const tt::motion::BikeJoints::Parts& parts) {
+        callback(20,parts.bars);
+        callback(21,parts.slider);
+        callback(48,parts.front);
+        callback(22,parts.arm);
+        callback(49,parts.rear);
+    };
     const auto put=[&](u32 at,float x){e.w32(f+at,F(x).bits);};
     for(const auto& list:db.cars()) {
         const auto file=tt::require(volume,"car/open/"+list.model);
@@ -240,12 +247,7 @@ int bike_joints(Boundary& check,gt3r::Volume& volume,gt4r::db::SpecDb& db) {
                     point("hub",0xac+0x78*i,out.wheels[i].position);
                     point("wheel",0xb8+0x78*i,out.wheels[i].angles);
                 }
-                const auto parts=out.parts(layout);
-                callback(20,parts.bars);
-                callback(21,parts.slider);
-                callback(48,parts.front);
-                callback(22,parts.arm);
-                callback(49,parts.rear);
+                callbacks(out.parts(layout));
                 compare("fork travel",0xdc,out.fork_travel,e.r32(model+0xdc));
                 compare("arm travel",0x154,out.arm_travel,e.r32(model+0x154));
             }
@@ -279,12 +281,7 @@ int bike_joints(Boundary& check,gt3r::Volume& volume,gt4r::db::SpecDb& db) {
             e.call(0x41b548,{Arg::ptr(model)});
             point("parked front",0xac,fixed.wheels[0].position);
             point("parked rear",0x124,fixed.wheels[1].position);
-            const auto parts=fixed.parts(frame);
-            callback(20,parts.bars);
-            callback(21,parts.slider);
-            callback(48,parts.front);
-            callback(22,parts.arm);
-            callback(49,parts.rear);
+            callbacks(fixed.parts(frame));
             ++parked;
         }
         ++bikes;

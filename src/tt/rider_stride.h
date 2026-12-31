@@ -6,7 +6,7 @@
 // the height-dependent spread at 3B5F68..3B5FB8. See
 // docs/specs/rider-stride.md.
 //
-// Offsets use J = B+A10 for the seat and R = J+310, as in rider-velocity.h.
+// Offsets use J = B+A10 for the seat and R = J+310, as in rider_velocity.h.
 // 3D14B8 reaches J through the frame's handle at frame+128 (word J+40) and R
 // through frame+120, so its accessor offsets are +40 from the J offsets
 // given here. Every operation is one EE float operation in the program's
@@ -72,7 +72,7 @@ struct Result {
 
 // 3D14B8. distance is J+268 (3AD5F8): advanced by the capped speed, then
 // wrapped. Both boots are written when ran, whichever flag is set; a
-// supported boot more than 2.5 m from its peg is put back on the peg.
+// supported boot 2.5 m or more from its peg is put back on the peg.
 Result advance(F& distance, const Input& in, const Ground& ground);
 
 // Words of J the call reads back on the next tick.

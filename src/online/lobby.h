@@ -53,6 +53,7 @@ struct Rules {
     std::string course = "tt_tsukuba";
     int laps = 2, boost = 0, wear = 0, category = 0, power = 0;
     u16 ghost_ms = 150, tires = 31;
+    net::HudPolicy hud_overlays = net::HudPolicy::Off;
     bool garage = true, tuning = true, strict = false;
     std::vector<Opponent> cpu;
     int before = 0; // CPU bikes on the grid ahead of the humans
@@ -87,7 +88,8 @@ public:
     BuiltBike build(const BikeChoice&) const;
     void select(const BikeChoice&);
     // A changed course package also invalidates votes if the label stays the same.
-    void publish(const Rules&, bool new_round = false, std::optional<net::CourseMod> course = std::nullopt);
+    void publish(const Rules&, bool new_round = false, std::optional<net::CourseMod> course = std::nullopt,
+                 gt3r::gb::Source source = {});
     void ready(bool);
     bool ready(const net::Player&) const;
     bool all_ready() const;

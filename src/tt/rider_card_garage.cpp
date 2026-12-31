@@ -109,7 +109,6 @@ struct Garage {
         const bool riding=prev && rd32(base.payload,active_index)==u32(b.place);
         const bool stored=prev && (data[at+8]&2);
         const bool sheets=!prev || prev->slot!=b.slot || prev->setups!=b.setups || prev->plate!=b.plate;
-        if(prev && !sheets && prev->ride_rank==b.ride_rank && active==riding)return;
         if(!prev) {
             reset_entry(data,at);
             write_le<u32>(data,at+8,1u|(u32(paint)<<2));

@@ -1,4 +1,5 @@
 #include "tt/ride_log.h"
+#include "game/data/mod_event_def.h"
 #include "tt/ghost_lap.h"
 #include "tt/replay_limits.h"
 #include "tt/storage.h"
@@ -103,6 +104,16 @@ tt::race::Rules RidePlan::rules(const tour::Events& events)const {
             }):mode==Mode::Championship;
         if(disabled)condition&=~1u;
     }
+    const auto options=[&](tt::race::Rules& r) {
+        r.event_setup=event_setup;
+        r.use_class_grip=class_grip;
+        r.course_start=course_start;
+        r.line_start=line_start;
+        r.strict_judgment=strict_judgment;
+        r.active_steering=active_steering;
+        r.steering_type=steering_type;
+        r.condition_mask=condition;
+    };
     if(!event.empty()) {
         const auto& race=events.event(event);
         if(track!=race.data.course)throw FormatError("Incorrect course for scheduled race");
@@ -113,33 +124,19 @@ tt::race::Rules RidePlan::rules(const tour::Events& events)const {
             r.wear=motion::Fields(0x6c);
         }
         if(!event_rules || !row_limits)r.limits={};
-        r.event_setup=event_setup;
-        r.use_class_grip=class_grip;
-        r.course_start=course_start;
-        r.line_start=line_start;
-        r.strict_judgment=strict_judgment;
-        r.active_steering=active_steering;
-        r.steering_type=steering_type;
+        options(r);
         r.places=places;
-        r.condition_mask=condition;
         return r;
     }
     tt::race::Rules r;
-    r.event_setup=event_setup;
+    options(r);
     if(r.training(track))throw FormatError("Enter this course through License School");
-    r.use_class_grip=class_grip;
-    r.strict_judgment=strict_judgment;
     r.players=split()?2:1;
-    r.active_steering=active_steering;
-    r.steering_type=steering_type;
     r.trial=timed();
     r.course_experience=!events.no_experience.contains(track);
-    r.condition_mask=condition;
     r.practice=mode==Mode::Practice;
     r.solo_recording=solo_recording;
     r.practice_entries=int(grid.size()+1);
-    r.course_start=course_start;
-    r.line_start=line_start;
     r.laps=laps;
     r.standing=standing;
     r.penalty_seconds=penalty;
@@ -171,6 +168,22 @@ tt::race::Rules RidePlan::rules(const tour::Events& events)const {
             break;
         }
         if(arcade_penalty>=0)r.arcade(arcade_penalty,tire_damage);
+    }
+    if(mode==Mode::Single && event.empty() && !photo) {
+        r.behavior=behavior;
+        r.places=places;
+        if(behavior && event_minutes) {
+            r.limit_minutes=event_minutes;
+            r.laps=0;
+        }
+        if(behavior && event_catch_up>=0) {
+            // Use TT's existing Off / Weak boost profiles without taking
+            // Battle's driver, penalty, wear or starting distance settings.
+            tt::race::Rules profile;
+            profile.battle(0,event_catch_up,0);
+            r.pace=profile.pace;
+            r.pace_mode=profile.pace_mode;
+        }
     }
     return r;
 }
@@ -351,7 +364,13 @@ RideLog::File RideLog::file(const tour::Events& events,bool ghost)const {
     if(p.solo_recording)d.set("run","field","solo");
     if(p.school_ghost_slot)d.set("run","field","school-ghost");
     if(p.class_grip)d.set("run","grip","class");
-    if(p.event_setup)d.set("run","equipment","entered");
+    if(p.behavior) {
+        // Earlier readers must reject the ride rather than simulate its inputs with stock rules.
+        const bool extended=p.event_minutes || p.event_catch_up>=0 || p.entries()>4;
+        d.set("run","equipment",extended?"event-v2":"event-v1");
+        if(extended)d.set("run","event_options",pack(p.event_minutes,p.event_catch_up));
+        p.behavior->write(d,"preset.");
+    } else if(p.event_setup)d.set("run","equipment","entered");
     if(p.from_garage() && p.garage_condition)d.set("run","condition","garage");
     if(!p.qualifying_pool.empty())d.set("run","qualifying_pool",p.qualifying_pool);
     if(p.strict_judgment)d.set("run","judgment","strict");
@@ -368,7 +387,9 @@ RideLog::File RideLog::file(const tour::Events& events,bool ghost)const {
         for(int place:p.places)grid+=char('0'+place);
         d.set("run","grid",grid);
     }
-    d.set("run","rules",pack(int(p.mode),p.level,p.penalty,p.signs,p.standing,p.championship,p.line,p.photo));
+    // A recorded custom round plays as a standalone ride. Its grid is
+    // captured above and it never opens or advances a career championship.
+    d.set("run","rules",pack(int(p.mode),p.level,p.penalty,p.signs,p.standing,p.championship && !p.behavior,p.line,p.photo));
     d.set("run","controls",pack(p.manual,p.manual2,p.separate,p.auto_tuck));
     if(p.split())d.set("run","controls2",pack(p.separate2,p.auto_tuck2));
     d.set("run","lap",pack(steps.size(),time,best,first,last));
@@ -443,8 +464,21 @@ RideLog RideLog::read(const tour::Events& book,const File& f) {
     p.line_start=get("placement")=="tt";
     check(get("grip").empty() || get("grip")=="class");
     p.class_grip=get("grip")=="class";
-    check(get("equipment").empty() || get("equipment")=="entered");
-    p.event_setup=get("equipment")=="entered";
+    const bool extended=get("equipment")=="event-v2";
+    if(extended) {
+        unpack(get("event_options"),p.event_minutes,p.event_catch_up);
+        check(p.event_minutes>=0 && p.event_minutes<=gt3r::data::kModEventMaxTimeLimit &&
+              p.event_catch_up>=-1 && p.event_catch_up<=1);
+    } else check(f.cars.size()<=4 && get("event_options").empty());
+    if(extended || get("equipment")=="event-v1") {
+        std::string why;
+        p.behavior=gt3r::rules::read(d,"preset.",why);
+        check(why.empty());
+        if(!p.behavior)p.behavior=std::make_shared<const gt3r::rules::Book>();
+        check(!p.behavior->stops && !p.behavior->refuel_dl_s);
+        for(const auto& entry:p.behavior->cars)check(!entry.change_at);
+    } else check(get("equipment").empty() || get("equipment")=="entered");
+    p.event_setup=get("equipment")=="entered" || bool(p.behavior);
     p.qualifying_pool=get("qualifying_pool");
     check(get("judgment").empty() || get("judgment")=="strict");
     p.strict_judgment=get("judgment")=="strict";
@@ -473,6 +507,7 @@ RideLog RideLog::read(const tour::Events& book,const File& f) {
     check(mode>=0 && mode<=int(Mode::Free) && p.level>=0 && p.level<=4 && p.penalty>=0 && p.penalty<=3600);
     check(n>0 && n<=kLimit && log.first<=log.last && log.last<=n);
     p.mode=Mode(mode);
+    check(!p.behavior || (p.mode==Mode::Single && !p.photo && f.race.empty() && !p.championship));
     const auto field=get("field");
     check(field.empty() || (f.cars.size()==1 && !p.photo &&
           ((field=="solo" && (p.mode==Mode::Free || p.mode==Mode::TimeTrial)) ||
@@ -512,7 +547,7 @@ RideLog RideLog::read(const tour::Events& book,const File& f) {
     p.tune=setup(get("tune"));
     p.opponents=int(f.cars.size())-1;
     if(const string grid=get("grid");!grid.empty()) {
-        check(p.mode==Mode::Championship && p.championship && grid.size()==f.cars.size());
+        check(((p.mode==Mode::Championship && p.championship) || p.behavior) && grid.size()==f.cars.size());
         for(char c:grid) {
             const int k=c-'0';
             check(k>=0 && k<int(grid.size()) && std::find(p.places.begin(),p.places.end(),k)==p.places.end());

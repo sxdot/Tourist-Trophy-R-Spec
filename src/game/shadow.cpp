@@ -109,6 +109,13 @@ u32 shadow_color(const CourseScene* course) {
     return rgb;
 }
 
+Vec3 shadow_shear(const CourseScene& scene) {
+    const auto& env=scene.env();
+    constexpr float deg=std::numbers::pi_v<float>/180;
+    const float az=-env.shadow_az*deg;
+    return Vec3{std::sin(az),0,std::cos(az)}*(env.shadow_len*std::cos(env.shadow_elev*deg));
+}
+
 // The plane a shadow lies on, as the ground's rise per metre in x and z. The
 // triangle under the tire is no measure of it: on a curb's slope, less than
 // half a meter wide, the plane would run into the road or the grass beside it
@@ -148,9 +155,7 @@ Projection cast_shadow(const CourseScene& scene,const gt4r::race::CarLight& ligh
         if(std::abs(n.y)>.0001f)under={-n.x/n.y,0,-n.z/n.y};
     }
     const auto& env=scene.env();
-    constexpr float deg=std::numbers::pi_v<float>/180;
-    const float az=-env.shadow_az*deg;
-    Vec3 shear=Vec3{std::sin(az),0,std::cos(az)}*(env.shadow_len*std::cos(env.shadow_elev*deg));
+    Vec3 shear=shadow_shear(scene);
     float strength=env.shadow_alpha*env.shadow_f_lit*light.shadow;
     if(light.lamps && !light.casts.empty()) {
         const auto& lamp=light.casts.front();

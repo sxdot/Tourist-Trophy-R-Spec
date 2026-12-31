@@ -12,7 +12,6 @@
 namespace ttcheck {
 using namespace gt4r;
 using gt3r::diff::Arg;
-using gt3r::wr32;
 
 // Restore an identical VU0 random register for each case. Substitute
 // only the pool's free-slot operation and keep the actual TT burst
@@ -200,6 +199,8 @@ int wheel_particles(Boundary& check,tt::race::Session& session,ByteSpan env) {
             off+=4;
         }
         check.difference("entry",slot,0,slot,cpu.g32(8));
+        // The leaf gate reads each wheel's own ground flag (staged at g+33).
+        check.difference("ground flag",slot,q.wheel,q.ground_flags,cpu.r8(check.race.bike(slot)+0x104+0x720+0x34*q.wheel+0x33));
         ++requests;
     });
     // Isolate the leaf generator's draws from the smoke chain. Still
@@ -321,7 +322,6 @@ int leaf_particles(Boundary& check,gt3r::Volume& volume) {
         q.yaw=F(float(int(flagged%103)-51)*.06f);
         q.hub_vx=F(4.f+(flagged%16));
         q.rim_speed=q.hub_vx+F(float(int(flagged%31)-15));
-        q.ground_flags=hit.flags;
         const Vec3 v{F(7.f),F(-.5f),F(float(int(flagged%37)-18))};
         unsigned off=0;
         for(auto value:{F{},F{},q.x,q.h,q.z,q.yaw,q.attr_a,q.normal.x,q.normal.y,q.normal.z,

@@ -1,4 +1,5 @@
 #include "tt/bike_view.h"
+#include "tt/bike_joints.h"
 #include "tt/bike_sample.h"
 
 #include "base/ee_math.h"
@@ -471,13 +472,7 @@ gt4r::race::ViewPose Camera::pose(bool boarded) const {
     // the course record already gave us the translation.
     const auto origin=inverse_origin(matrix);
     out.eye={origin.x.host(),origin.y.host(),origin.z.host()};
-    for(int axis=0;axis<4;++axis) {
-        const auto& v=matrix.c[axis];
-        out.view.at(0,axis)=v.x.host();
-        out.view.at(1,axis)=v.y.host();
-        out.view.at(2,axis)=v.z.host();
-    }
-    out.view.at(3,3)=1;
+    out.view=motion::render_matrix(matrix);
     out.fov=horizontal_angle();
     // 322D80 leaves the base near plane unchanged. 322098 / 322178
     // modulate it with the lens of the course camera.

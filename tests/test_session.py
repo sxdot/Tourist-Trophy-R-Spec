@@ -34,6 +34,21 @@ class Session(unittest.TestCase):
         path = self.path / (name + ".ram")
         return path if path.is_file() else ram_fixture(directory, name, self.path)
 
+    def ride_pad(self, mode, ticks=None, *, timeout=180, stem=None):
+        # tt_ride_test writes 16 bytes of controller input per tick.
+        pad = self.path / ((stem or mode) + ".pad")
+        driver = SESSION.with_name("tt_ride_test" + EXT)
+        subprocess.run([driver, DISC, mode, pad], check=True, capture_output=True, timeout=timeout)
+        if ticks is not None:
+            self.assertEqual(pad.stat().st_size, ticks * 16)
+        return pad
+
+    def run_session(self, state, frame_limit, *args, timeout=90):
+        result = subprocess.run([SESSION, DISC, state, str(frame_limit), *args],
+                                text=True, capture_output=True, timeout=timeout)
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        return result
+
     def check_output(self, state, frame_limit, *args, **expected):
         result = subprocess.run([SESSION, DISC, state, str(frame_limit), *args],
                                 text=True, capture_output=True, timeout=900)
@@ -62,10 +77,7 @@ class Session(unittest.TestCase):
     def test_owned_finish(self):
         # Drive a complete scored race. The guide supplies only the
         # controller packets. The two conductors start independently.
-        pad = self.path / "classic.pad"
-        driver = SESSION.with_name("tt_ride_test" + EXT)
-        subprocess.run([driver, DISC, "classic", pad], check=True, capture_output=True, timeout=180)
-        self.assertEqual(pad.stat().st_size, 14706 * 16)
+        pad = self.ride_pad("classic", 14706)
         self.check_run(self.state(LAPS, "ts1"), 14706, "--ride-event", "tt_classic_0302", "--inputs", pad,
                        start="staged-owned-event", steps=14706, states=58828, slots=4, finished=4,
                        player_finished=1, ended=1, result_ms=242386, aspec=6323, bspec=0)
@@ -77,10 +89,7 @@ class Session(unittest.TestCase):
         state = self.state(LIVE, "eve4")
         self.check_run(state, 6000, "--from-preview", start="career-preview", slots=2,
                        event="tt_street_1_0001", aspec=683, falls=1, resets=1)
-        pad = self.path / "street.pad"
-        driver = SESSION.with_name("tt_ride_test" + EXT)
-        subprocess.run([driver, DISC, "street", pad], check=True, capture_output=True, timeout=180)
-        self.assertEqual(pad.stat().st_size, 19954 * 16)
+        pad = self.ride_pad("street", 19954)
         # Match the live results interval from GameTest.test_street_race_from_garage.
         # Cross dismisses the results. The recorder has already stopped.
         tail = bytearray(564 * 16)
@@ -98,10 +107,7 @@ class Session(unittest.TestCase):
     def test_tuned_finish(self):
         # A selected second sheet, two compounds and a fourth gear
         # edited after Auto. The EE setup only sees original setters.
-        pad = self.path / "supersport.pad"
-        driver = SESSION.with_name("tt_ride_test" + EXT)
-        subprocess.run([driver, DISC, "supersport", pad], check=True, capture_output=True, timeout=180)
-        self.assertEqual(pad.stat().st_size, 23139 * 16)
+        pad = self.ride_pad("supersport", 23139)
         self.check_run(self.state(LAPS, "ts1"), 23139, "--tuned-event", "tt_ss_600_0501", "--inputs", pad,
                        start="staged-tuned-event", steps=23139, states=92560, slots=4, finished=4,
                        player_finished=1, ended=1, result_ms=383052, falls=9, resets=9, aspec=10481, bspec=0)
@@ -115,10 +121,7 @@ class Session(unittest.TestCase):
                                event=event, mode="FreePractice", slots=4, steps=1200, qualify_ms=-1)
         # After the approach, ride two laps on the clock. Two riders
         # touch and the three opponents change order for the race.
-        pad = self.path / "qualify.pad"
-        driver = SESSION.with_name("tt_ride_test" + EXT)
-        subprocess.run([driver, DISC, "classic_qualify", pad], check=True, capture_output=True, timeout=180)
-        self.assertEqual(pad.stat().st_size, 10668 * 16)
+        pad = self.ride_pad("classic_qualify", 10668, stem="qualify")
         self.check_run(state, 10668, "--qualify-event", "tt_classic_0302", "--inputs", pad,
                        start="staged-qualifying", mode="FreePractice", slots=4, steps=10668, states=42676,
                        contact_ticks=7, first_hit=3092, qualify_ms=80294, qualify_grid=4312,
@@ -182,9 +185,7 @@ class Session(unittest.TestCase):
         self.check_run(state, 902, "--from-preview", "--boundary", "speed-penalty",
                        penalty_start=257, penalty_last=856, cap=50, steps=902, falls=0,
                        status_steps=902, penalty_frames=611, handover_frames=256)
-        pad = self.path / "duel.pad"
-        driver = SESSION.with_name("tt_ride_test" + EXT)
-        subprocess.run([driver, DISC, "duel", pad], check=True, capture_output=True, timeout=120)
+        pad = self.ride_pad("duel", timeout=120)
         self.check_run(state, 8263, "--from-preview", "--inputs", pad, start="arcade-preview",
                        slots=2, finished=2, player_finished=1, result_ms=134675, steps=8263)
 
@@ -205,9 +206,7 @@ class Session(unittest.TestCase):
 
     @unittest.skipUnless(LAPS, "Set TTR_LAPS for the full Tsukuba race")
     def test_event_grid(self):
-        result = subprocess.run([SESSION, DISC, self.state(LAPS, "ts1"), "0", "--boundary", "event-grid"],
-                                text=True, capture_output=True, timeout=120)
-        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        result = self.run_session(self.state(LAPS, "ts1"), 0, "--boundary", "event-grid", timeout=120)
         self.assertIn("choices=132 draws=1696 training=132 entries=5608 differences=0", result.stdout)
         self.assertIn("previews=736 preview-bikes=2752", result.stdout)
 
@@ -220,10 +219,7 @@ class Session(unittest.TestCase):
                     cases.append((LIVE, name, options))
         for directory, name, options in cases:
             with self.subTest(scene=name):
-                result = subprocess.run([SESSION, DISC, self.state(directory, name), "1",
-                                         *options, "--boundary", "dive-roadside"],
-                                        text=True, capture_output=True, timeout=90)
-                self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+                result = self.run_session(self.state(directory, name), 1, *options, "--boundary", "dive-roadside")
                 self.assertIn("body-samples=3456 roadside=576 found=576 differences=0", result.stdout)
 
     @unittest.skipUnless(LAPS, "Set TTR_LAPS for the full Tsukuba race")
@@ -231,9 +227,7 @@ class Session(unittest.TestCase):
         state = self.state(LAPS, "ts1")
         self.check_run(state, 800, "--boundary", "photo-ride", start="staged-photo-ride",
                        handover=151, ghost=0, steps=800, slots=1, ended=0)
-        result = subprocess.run([SESSION, DISC, state, "0", "--boundary", "start-pace"],
-                                text=True, capture_output=True, timeout=90)
-        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        result = self.run_session(state, 0, "--boundary", "start-pace")
         self.assertIn("start-pace=2592 ", result.stdout)
         self.assertIn("differences=0", result.stdout)
 
@@ -244,9 +238,7 @@ class Session(unittest.TestCase):
             cases.append((LIVE, "split9", 2))
         for folder, name, views in cases:
             with self.subTest(capture=name):
-                result = subprocess.run([SESSION, DISC, self.state(folder, name), "0", "--boundary", "camera-motion"],
-                                        text=True, capture_output=True, timeout=90)
-                self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+                result = self.run_session(self.state(folder, name), 0, "--boundary", "camera-motion")
                 self.assertIn("camera=960 filters=44160 components=11520 hits=12 "
                               f"views={views} manager={8280 * views} switches={8 if views == 1 else 15} "
                               f"projections={180 * views} differences=0", result.stdout)
@@ -278,17 +270,13 @@ class Session(unittest.TestCase):
 
     @unittest.skipUnless(LAPS, "Set TTR_LAPS for the full Tsukuba race")
     def test_replay_exit(self):
-        result = subprocess.run([SESSION, DISC, self.state(LAPS, "ts1"), "1", "--boundary", "replay-exit"],
-                                text=True, capture_output=True, timeout=90)
-        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        result = self.run_session(self.state(LAPS, "ts1"), 1, "--boundary", "replay-exit")
         self.assertIn("replay-exit=8192 fades=2048 differences=0 fade-samples=7938", result.stdout)
         self.assertIn("preview-stops=512 pauses=256 resumes=896 shots=304", result.stdout)
 
     @unittest.skipUnless(LAPS, "Set TTR_LAPS for the full Tsukuba race")
     def test_course_audio(self):
-        result = subprocess.run([SESSION, DISC, self.state(LAPS, "ts1"), "0", "--boundary", "ambience"],
-                                text=True, capture_output=True, timeout=90)
-        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        result = self.run_session(self.state(LAPS, "ts1"), 0, "--boundary", "ambience")
         self.assertIn("held=8193 tunnel-voices=7617,0,0,7617,0,0,0,0", result.stdout)
         self.assertIn("ambience=36 emitters=181 gated=167 points=546 samples=2844 split=756", result.stdout)
         self.assertIn("ground=2652 staged=948 audible=3293 level_errors=0", result.stdout)
@@ -359,24 +347,15 @@ class Session(unittest.TestCase):
             cases.append((LIVE, "split8", "192 impacts=110 pylons=22 shifts=28"))
         for directory, name, expected in cases:
             with self.subTest(scene=name):
-                result = subprocess.run([SESSION, DISC, self.state(directory, name), "0",
-                                         "--boundary", "race-sound"],
-                                        text=True, capture_output=True, timeout=90)
-                self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+                result = self.run_session(self.state(directory, name), 0, "--boundary", "race-sound")
                 self.assertIn(f"sound-packets={expected} differences=0", result.stdout)
                 reads, shots, sends = (192, 65, 18048) if name == "ts1" else (96, 124, 9024)
                 self.assertIn(f"scrape-reads={reads} scrape-gates={2*reads} oneshots={shots} ", result.stdout)
                 self.assertIn(f" sends={sends} ", result.stdout)
-                result = subprocess.run([SESSION, DISC, self.state(directory, name), "0",
-                                         "--boundary", "race-music"],
-                                        text=True, capture_output=True, timeout=90)
-                self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+                result = self.run_session(self.state(directory, name), 0, "--boundary", "race-music")
                 self.assertIn("music-requests=300 playlist=36 muted=18 challenge-cues=144 differences=0",
                               result.stdout)
-                result = subprocess.run([SESSION, DISC, self.state(directory, name), "0",
-                                         "--boundary", "race-level"],
-                                        text=True, capture_output=True, timeout=90)
-                self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+                result = self.run_session(self.state(directory, name), 0, "--boundary", "race-level")
                 self.assertIn("master=18060 live=7224 dive=3708 paused=660 muted=9150 differences=0",
                               result.stdout)
 
@@ -419,43 +398,28 @@ class Session(unittest.TestCase):
 
     @unittest.skipUnless(LAPS, "Set TTR_LAPS for the full Tsukuba race")
     def test_license_signs(self):
-        result = subprocess.run([SESSION, DISC, self.state(LAPS, "ts1"), "0",
-                                 "--boundary", "license-signs"],
-                                text=True, capture_output=True, timeout=90)
-        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        result = self.run_session(self.state(LAPS, "ts1"), 0, "--boundary", "license-signs")
         self.assertIn("controls=1024 reads=4096 display=34816 differences=0", result.stdout)
 
     @unittest.skipUnless(LAPS, "Set TTR_LAPS for the full Tsukuba race")
     def test_checkpoint_order(self):
-        result = subprocess.run([SESSION, DISC, self.state(LAPS, "ts1"), "0",
-                                 "--boundary", "split-times"],
-                                text=True, capture_output=True, timeout=90)
-        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        result = self.run_session(self.state(LAPS, "ts1"), 0, "--boundary", "split-times")
         self.assertIn("checkpoint-cases=5760 groups=11520 gaps=14400 negative=864 differences=0", result.stdout)
 
     @unittest.skipUnless(LAPS, "Set TTR_LAPS for the full Tsukuba race")
     def test_race_status(self):
-        result = subprocess.run([SESSION, DISC, self.state(LAPS, "ts1"), "0",
-                                 "--boundary", "race-status"],
-                                text=True, capture_output=True, timeout=90)
-        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        result = self.run_session(self.state(LAPS, "ts1"), 0, "--boundary", "race-status")
         self.assertIn("status-frames=10440 active=6682 signs=3034 penalties=2280 "
                       "handover=1368 differences=0", result.stdout)
 
     @unittest.skipUnless(LAPS, "Set TTR_LAPS for the full Tsukuba race")
     def test_race_panels(self):
-        result = subprocess.run([SESSION, DISC, self.state(LAPS, "ts1"), "0",
-                                 "--boundary", "race-panels"],
-                                text=True, capture_output=True, timeout=90)
-        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        result = self.run_session(self.state(LAPS, "ts1"), 0, "--boundary", "race-panels")
         self.assertIn("panel-calls=42 labels=34 opacity=40140 differences=0", result.stdout)
 
     @unittest.skipUnless(LAPS, "Set TTR_LAPS for the full Tsukuba race")
     def test_rider_editor(self):
-        result = subprocess.run([SESSION, DISC, self.state(LAPS, "ts1"), "0",
-                                 "--boundary", "rider-editor"],
-                                text=True, capture_output=True, timeout=90)
-        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        result = self.run_session(self.state(LAPS, "ts1"), 0, "--boundary", "rider-editor")
         self.assertIn("rider-editor bikes=132 cases=1584 passes=3168 words=572616 mismatches=0",
                       result.stdout)
 
@@ -478,10 +442,7 @@ class Session(unittest.TestCase):
 
     @unittest.skipUnless(LAPS, "Set TTR_LAPS for the full Tsukuba race")
     def test_arcade_options(self):
-        result = subprocess.run([SESSION, DISC, self.state(LAPS, "ts1"), "1",
-                                 "--boundary", "arcade-options"],
-                                text=True, capture_output=True, timeout=90)
-        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        result = self.run_session(self.state(LAPS, "ts1"), 1, "--boundary", "arcade-options")
         self.assertIn("steering-display=420 tire-colors=512 clock-samples=6060 arcade-options=9 contacts=648 road=108 differences=0", result.stdout)
 
     @unittest.skipUnless(LAPS, "Set TTR_LAPS for the full Tsukuba race")
@@ -568,10 +529,7 @@ class Session(unittest.TestCase):
 
     @unittest.skipUnless(LIVE, "Set TTR_LIVE for the FTR Challenge display")
     def test_challenge_board(self):
-        result = subprocess.run([SESSION, DISC, self.state(LIVE, "charef7"), "0",
-                                 "--from-preview", "--boundary", "challenge-board"],
-                                text=True, capture_output=True, timeout=90)
-        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        result = self.run_session(self.state(LIVE, "charef7"), 0, "--from-preview", "--boundary", "challenge-board")
         self.assertIn("challenge-board frames=11975 changes=174 tones=202 differences=0", result.stdout)
 
     @unittest.skipUnless(LIVE, "Set TTR_LIVE for the FTR start and Battle countdown")
@@ -613,9 +571,7 @@ class Session(unittest.TestCase):
 
     @unittest.skipUnless(LIVE, "Set TTR_LIVE for a Laguna Seca time trial")
     def test_trial_line(self):
-        result = subprocess.run([SESSION, DISC, self.state(LIVE, "frbegin3"), "0",
-                                 "--boundary", "trial-line"], text=True, capture_output=True, timeout=45)
-        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        result = self.run_session(self.state(LIVE, "frbegin3"), 0, "--boundary", "trial-line", timeout=45)
         self.assertIn("line-cases=2048 rejected=512 differences=0", result.stdout)
 
     @unittest.skipUnless(LIVE, "Set TTR_LIVE for a Laguna Seca time trial")
@@ -639,10 +595,7 @@ class Session(unittest.TestCase):
 
     @unittest.skipUnless(LIVE, "Set TTR_LIVE for two-bike Practice")
     def test_free_race_entries(self):
-        result = subprocess.run([SESSION, DISC, self.state(LIVE, "pref4"), "0",
-                                 "--boundary", "free-race"],
-                                text=True, capture_output=True, timeout=90)
-        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        result = self.run_session(self.state(LIVE, "pref4"), 0, "--boundary", "free-race")
         self.assertIn("conditions=396 disabled=1 free-race bikes=132 paints=251 sheets=396 bytes=289272 differences=0",
                       result.stdout)
 
@@ -805,10 +758,7 @@ class Session(unittest.TestCase):
             ("charef7", ["--from-preview"], 42, "21 movies=19 misses=2 values=105 buttons=1024 wait=2402"),
         ):
             with self.subTest(name=name):
-                result = subprocess.run([SESSION, DISC, self.state(LIVE, name), "0", *options,
-                                         "--boundary", "test-result"],
-                                        text=True, capture_output=True, timeout=90)
-                self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+                result = self.run_session(self.state(LIVE, name), 0, *options, "--boundary", "test-result")
                 self.assertIn("test-results=" + counts + f" orbit=721 cues={cues} differences=0", result.stdout)
 
     @unittest.skipUnless(LIVE, "Set TTR_LIVE with N-1 and the FTR Challenge preview")
@@ -848,13 +798,10 @@ class Session(unittest.TestCase):
     @unittest.skipUnless(LIVE, "Set TTR_LIVE with the FTR Challenge quick menu")
     def test_challenge_wins(self):
         state = self.state(LIVE, "charef7")
-        driver = ROOT / "build" / ("tt_ride_test" + EXT)
         for mode, ticks, lead, time in (("pursuit", 6368, 600, 105166),
                                         ("pursuit_line", 9006, 201, 149132)):
             with self.subTest(mode=mode):
-                pad = self.path / (mode + ".pad")
-                subprocess.run([driver, DISC, mode, pad], check=True, capture_output=True, timeout=90)
-                self.assertEqual(pad.stat().st_size, ticks * 16)
+                pad = self.ride_pad(mode, ticks, timeout=90)
                 self.check_run(state, ticks, "--from-preview", "--inputs", pad, slots=2,
                                steps=ticks, finished=1, falls=0, player_finished=1, result_code=2,
                                result_ms=time, judge_ms=time, lead_ticks=lead,
@@ -862,10 +809,7 @@ class Session(unittest.TestCase):
 
     @unittest.skipUnless(os.environ.get("TTR_TMAX_START"), "requires TMAX RM at Tsukuba before Start")
     def test_tmax_challenge(self):
-        pad = self.path / "tmax.pad"
-        driver = ROOT / "build" / ("tt_ride_test" + EXT)
-        subprocess.run([driver, DISC, "tmax_challenge", pad], check=True, capture_output=True, timeout=90)
-        self.assertEqual(pad.stat().st_size, 5352 * 16)
+        pad = self.ride_pad("tmax_challenge", 5352, timeout=90, stem="tmax")
         self.check_run(Path(os.environ["TTR_TMAX_START"]), 5352, "--from-preview", "--inputs", pad,
                        slots=2, player_finished=1, falls=0, lead_ticks=600, result_code=2, result_ms=87943,
                        judge_ms=87943, first_hit=3994, contact_ticks=120, board_steps=5352, board_tones=15)

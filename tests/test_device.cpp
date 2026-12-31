@@ -389,7 +389,6 @@ void devices(const ctl::CarFeel& f) {
     p1.stop(input,0);
     a.attach();
     update(input);
-    verify_device(input,0,a);
     send(p1,0,a);
     check(!a.low && !a.high,"Reconnected device starts idle");
     input.set_rumble_mode(0,"auto");

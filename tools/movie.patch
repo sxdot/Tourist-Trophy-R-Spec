@@ -1,6 +1,7 @@
+diff --git a/movie.h b/movie.h
 --- a/movie.h
 +++ b/movie.h
-@@ -38,7 +38,13 @@
+@@ -38,7 +38,13 @@ public:
  
      // Probes the start of the stream (sequence header, audio header).
      // Throws FormatError if no MPEG video is found.
@@ -15,7 +16,7 @@
      ~Movie();
  
      const MovieInfo& info() const { return info_; }
-@@ -76,6 +82,8 @@
+@@ -76,6 +82,8 @@ private:
      Bytes audio_fifo_;
      u64 audio_fifo_base_ = 0; // ADS-file offset of audio_fifo_[0]
      std::unique_ptr<AdsStream> audio_;
@@ -24,9 +25,10 @@
  };
  
  // Opens a movie through the VFS (Vfs::open_stream): disc files and files
+diff --git a/movie.cpp b/movie.cpp
 --- a/movie.cpp
 +++ b/movie.cpp
-@@ -18,7 +18,8 @@
+@@ -18,7 +18,8 @@ double MovieInfo::estimated_seconds() const {
      return bit_rate ? double(file_size) * 8.0 / bit_rate : 0.0;
  }
  
@@ -36,7 +38,7 @@
      info_.file_size = size;
      // Demux until the video sequence header is decoded and the audio header
      // (if the movie has audio) is buffered. Packets are queued, not lost.
-@@ -55,9 +56,19 @@
+@@ -55,9 +56,19 @@ bool Movie::demux_one() {
          if (info_.start_pts < 0 && pkt.pts >= 0) info_.start_pts = pkt.pts;
          if (video_enabled_ || info_.width == 0) video_q_.push_back({Bytes(pkt.data, pkt.data + pkt.size), pkt.pts});
      } else if (pkt.stream_id == PssDemuxer::kPrivateStream1) {
@@ -57,7 +59,7 @@
                  AdsHeader h = AdsHeader::parse(ByteSpan(pkt.data, pkt.size));
                  info_.has_audio = true;
                  info_.audio_rate = h.sample_rate;
-@@ -122,7 +133,9 @@
+@@ -122,7 +133,9 @@ void Movie::read_audio_bytes(u64 offset, void* out, size_t len) {
  }
  
  size_t Movie::read_audio(s16* out, size_t frames) {

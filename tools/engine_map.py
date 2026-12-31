@@ -348,7 +348,6 @@ def report(online, tt, pairs, old, new, images, out=None):
         for row, side in ((left[src], a), (right[dst], b)):
             if side:
                 row["total"] += 1
-                row["bytes"] += side.size
                 row[change] += 1
                 if gap:
                     row["exposed"] += 1

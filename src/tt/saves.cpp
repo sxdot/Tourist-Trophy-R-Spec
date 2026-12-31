@@ -503,23 +503,40 @@ static bool backup_name(const string& s) {
         s.find_first_not_of("0123456789-",6)==s.size()-4;
 }
 
-std::vector<Slot> Saves::scan(bool backups) const {
+// Newest first, by file with equal times. Reads the folder but no rider.
+std::vector<Slot> Saves::files(bool backups) const {
     std::vector<Slot> out;
-    const auto active=backups?string{}:marked_slot(folder);
     for(auto& e:gt3r::host_dir_entries(backups?archive:folder)) {
         if(e.dir || !(backups?backup_name(e.name):slot_name(e.name)))continue;
         auto& s=out.emplace_back();
-        s.file=e.name;s.active=s.file==active;s.when=std::time_t(e.mtime);
-        try {
-            const auto p=backups?Progress::decode(book,text_file(archive+s.file)):load(s.file);
-            s.name=p.name;s.bikes=int(p.bike_count());s.level=p.license();s.good=true;
-        }catch(const std::exception&) {s.name=e.name;}
+        s.file=e.name;s.when=std::time_t(e.mtime);
     }
     std::sort(out.begin(),out.end(),[](const Slot& a,const Slot& b){
         return a.when!=b.when?a.when>b.when:a.file<b.file;
     });
+    return out;
+}
+std::vector<Slot> Saves::scan(bool backups) const {
+    const auto active=backups?string{}:marked_slot(folder);
+    auto out=files(backups);
+    for(auto& s:out) {
+        s.active=s.file==active;
+        try {
+            const auto p=backups?Progress::decode(book,text_file(archive+s.file)):load(s.file);
+            s.name=p.name;s.bikes=int(p.bike_count());s.level=p.license();s.good=true;
+        }catch(const std::exception&) {s.name=s.file;}
+    }
     if(!backups && active.empty())for(auto& s:out)if(s.good){s.active=true;break;}
     return out;
+}
+std::optional<Progress> Saves::active_rider() const {
+    const auto marked=marked_slot(folder);
+    for(const auto& s:files(false)) {
+        if(!marked.empty() && s.file!=marked)continue;
+        try {return load(s.file);}
+        catch(const std::exception&) {}
+    }
+    return {};
 }
 void Saves::select(const string& file) {
     load(file);

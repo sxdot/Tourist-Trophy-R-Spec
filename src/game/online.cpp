@@ -4,7 +4,9 @@
 #include "gt4r/app/presence.h"
 #include "game/ride_controls.h"
 #include "gt4r/app/course_picker.h"
+#include "gt4r/app/app_identity.h"
 #include "gt4r/net/course_package.h"
+#include "gt4r/net/gamebanana_package.h"
 #include "gt4r/net/identity.h"
 #include "app/online_lobby.h"
 #include "online/race.h"
@@ -19,6 +21,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cstdlib>
+#include <future>
 #include <map>
 #include <optional>
 
@@ -75,6 +78,15 @@ class OnlineScreen final : public Screen, private gt3r::OnlineLobby {
     std::string browsed_;                     // the relay the list was asked of
     std::string joined_name_, internet_note_; // its name in the room; a line over the list
 
+    using Sources = gt4r::net::GameBananaSources;
+    std::shared_future<std::shared_ptr<Sources>> sources_ = std::async(std::launch::async, [data = app_.data_dir()] {
+        return std::make_shared<Sources>(data);
+    });
+    std::optional<gt4r::net::GameBananaRequest> pending_;
+    std::shared_ptr<gt3r::gb::Job> job_;
+    std::future<std::vector<gt3r::Bytes>> result_;
+    std::string source_error_;
+
 public:
     explicit OnlineScreen(App& app)
         : app_(app), db_(library(app)), options_(pad_options(app)),
@@ -93,6 +105,7 @@ public:
         directory_.withdraw();
         directory_.stop_browsing();
     }
+    ~OnlineScreen() override { reset_source(); }
     void read_courses() {
         std::vector<gt3r::LobbyCourse> tracks;
         for (auto i : db_->circuits) {
@@ -310,6 +323,7 @@ private:
 
     int capacity() const { return std::max(0, online::kRiders - std::max(2, int(net_.players().size()))); }
     void session_opened(bool host) override {
+        reset_source();
         lobby_.select(mine_);
         if (host) publish_rules(true);
     }
@@ -320,6 +334,15 @@ private:
         if (!net_.active() && !editing_ && browsed_ != server_) browse(0); // (another relay was chosen)
         directory_.poll();
         if (!net_.active()) joined_name_.clear();
+        if (pending_) {
+            const auto& item = pending_->items.front();
+            const auto& s = net_.settings();
+            // A change of route affects the host option, but needn't interrupt a ZIP in progress.
+            if (!net_.joined() || !course_prompting() || !s.course_mod || s.course != item.label ||
+                s.course_mod->hash != item.hash || s.course_mod->size != item.size || s.tt_course_source != pending_->source ||
+                (download_sources_.active() && host_available() != pending_->peer))
+                reset_source();
+        }
         if (!net_.joined()) return;
         if (net_.is_host()) {
             if (net_.in_lobby() && int(host_.cpu.size()) > capacity()) {
@@ -359,8 +382,109 @@ private:
                            courses_page_.reset_pictures();
                            rescan_courses(app_);
                            read_courses();
+                       },
+                       [this](const std::string& hash) {
+                           sources_.get()->installed(gt4r::net::PackageKind::Course, hash, net_.course(),
+                                                     net_.settings().tt_course_source, *app_.db(), *app_.vfs());
                        }};
     }
+
+    bool external_course_source() const override { return bool(net_.settings().tt_course_source); }
+
+    bool host_available() const { return net_.settings().course_mod->size <= net_.package_limit(0); }
+
+    void reset_source() {
+        download_sources_.close();
+        pending_.reset();
+        if (job_) job_->cancel = true;
+        job_.reset();
+        source_error_.clear();
+    }
+
+    void start_source() {
+        job_ = std::make_shared<gt3r::gb::Job>();
+        source_error_.clear();
+        result_ = std::async(std::launch::async, [job = job_, request = *pending_, data = app_.data_dir(),
+                                                  disc = app_.disc()] {
+            gt3r::gb::Client client(gt4r::kGameBananaGame);
+            std::shared_ptr<gt3r::gb::Preview> archive;
+            return gt4r::net::download_packages(*job, client, data, disc->volume(), request, archive);
+        });
+    }
+
+    std::optional<bool> download_answer(const gt3r::MenuInput& m, bool) override {
+        if (!pending_) {
+            const auto answer = OnlineLobby::download_answer(m);
+            if (!answer.value_or(false)) return answer;
+            if (!external_course_source()) return answer;
+            const auto& s = net_.settings();
+            pending_ = gt4r::net::GameBananaRequest{gt4r::net::PackageKind::Course, s.tt_course_source, host_available(),
+                                                    {{s.course, s.course_mod->hash, s.course_mod->size}}};
+            std::vector<std::string> choices;
+            if (pending_->peer) choices.push_back("Host");
+            choices.push_back("GameBanana (full ZIP)");
+            download_sources_.open("Download from", std::move(choices));
+            return std::nullopt;
+        }
+        if (download_sources_.active()) {
+            const int pick = download_sources_.update(m, pointer_.take(), m.dt());
+            if (pick == -1) reset_source();
+            if (pick < 0) return std::nullopt;
+            if (pick == 0 && pending_->peer) {
+                reset_source();
+                return true;
+            }
+            start_source();
+            return std::nullopt;
+        }
+        const auto answer = OnlineLobby::download_answer(m);
+        if (answer && !*answer) {
+            reset_source();
+            return std::nullopt;
+        }
+        if (!source_error_.empty()) {
+            if (!answer) return std::nullopt;
+            if (host_available()) {
+                reset_source();
+                return true;
+            }
+            start_source();
+            return std::nullopt;
+        }
+        if (result_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return std::nullopt;
+        try {
+            auto blobs = result_.get();
+            net_.offer_package(pending_->items.front().hash, std::move(blobs.front()));
+            reset_source();
+            return true; // the existing request takes the verified copy from the session cache
+        } catch (const std::exception& e) {
+            LOG_WARN("TT online: GameBanana download failed: %s", e.what());
+            source_error_ = "The original file could not be downloaded or did not match the offered course.";
+            return std::nullopt;
+        }
+    }
+
+    void render_download_question(Ui& ui, const DownloadQuestion& q) override {
+        if (download_sources_.active()) return download_sources_.draw(ui);
+        if (!pending_) {
+            auto question = q;
+            if (external_course_source())
+                question.name += host_available() ? "  (GameBanana available)" : "  (GameBanana ZIP only)";
+            return OnlineLobby::render_download_question(ui, question);
+        }
+        const bool failed = !source_error_.empty();
+        std::string detail = failed ? source_error_ : "Checking the original file...";
+        const auto total = job_->progress.total.load(), done = job_->progress.done.load();
+        if (!failed && total && done < total) detail = "Downloading or unpacking ZIP   " + std::to_string(100 * done / total) + "%";
+        const std::array lines{q.name, detail};
+        gt3r::UiRect no, yes;
+        const auto action = !failed ? "Keep waiting" : host_available() ? "Use host" : "Retry";
+        gt3r::menu_dialog(ui, failed ? "GameBanana unavailable" : "GameBanana", lines, "Back", action, true, no, yes);
+        hits_.clear();
+        hits_.add(no, kHitPromptNo);
+        hits_.add(yes, kHitPromptYes);
+    }
+
     void settings_changed() override { publish_rules(false); }
     void publish_rules(bool new_round) {
         wire::Settings settings;
@@ -372,7 +496,14 @@ private:
         host_.course = settings.course;
         host_.laps = laps_;
         host_.ghost_ms = ghost_ms_;
-        lobby_.publish(host_, new_round, std::move(settings.course_mod));
+        host_.hud_overlays = hud_overlays_;
+        gt3r::gb::Source source;
+        if (settings.course_mod) {
+            gt4r::net::Member member;
+            member.course = settings.course;
+            source = sources_.get()->describe(member, *app_.db(), *app_.vfs(), settings.course_mod->hash).course;
+        }
+        lobby_.publish(host_, new_round, std::move(settings.course_mod), source);
     }
     u16 shown_ghost_ms() const override { return net_.is_host() ? ghost_ms_ : net_.settings().ghost_ping_ms; }
     std::string start_problem() override { return lobby_.grid_problem(); }
@@ -403,16 +534,8 @@ private:
                 directory_.poll();
             };
             run.track = round->rules.course;
-            run.standing = true;
             run.event_rules = false;
-            run.arcade_penalty = 0;
-            run.laps = round->rules.laps;
-            run.opponents = int(round->seats.size()) - 1;
             run.model = round->seats.front().bike.choice.model;
-            run.paint = round->seats.front().bike.choice.paint;
-            run.manual = mine_.manual;
-            run.separate = mine_.control == 2;
-            run.auto_tuck = mine_.control == 0;
             race_error_.clear();
             app_.push(ride(app_, std::move(run)));
             return true;

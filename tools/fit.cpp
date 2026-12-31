@@ -1,5 +1,5 @@
 // A headless fit check on TT.VOL. No program image, renderer or reference run required.
-#include "assets.h"
+#include "tt/assets.h"
 #include "tt/bike_rig.h"
 #include "tt/rider_skin.h"
 
@@ -105,6 +105,33 @@ void verify_translation(const tt::RiderSkin& skin, size_t slots) {
     }
 }
 
+// How far the drawn vertices of a set are from the program's blend in a pose.
+std::pair<double, double> drawing_error(ByteSpan data, const Skeleton& s) {
+    const auto header = mdls::read_header(data);
+    mdls::Palette palette(header.bones);
+    for (const auto& bone : mdls::read_bones(data)) {
+        const auto* name = std::ranges::find(kNodeNames, bone.name);
+        palette.at(bone.index) = race::node_matrix(s[int(name - std::begin(kNodeNames))]) * bone.inverse_bind;
+    }
+    double position = 0, normal = 0;
+    for (u32 i = 0; i < header.shapes; ++i) {
+        const size_t shape = rd32(data, header.shape_table + 4 * size_t(i));
+        const auto flags = rd16(data, shape + 8);
+        if (!(flags & mdls::kShapeSkinned)) continue;
+        for (size_t entry = shape + 0x10, n = rd16(data, shape + 10); n--; entry += 8) {
+            const size_t at = shape + rd32(data, entry) + 16 * size_t(rd16(data, entry + 4));
+            for (const auto& v : mdls::read_skin_block(data, at, flags & mdls::kShapeSkinPacked).vertices) {
+                float p[3], n0[3], q[3], n1[3];
+                mdls::blend(v, palette, p, n0);
+                tt::DrawnVertex(v, {}).blend(palette, q, n1);
+                position = std::max(position, double(length(Vec3{q[0] - p[0], q[1] - p[1], q[2] - p[2]})));
+                normal = std::max(normal, double(length(Vec3{n1[0] - n0[0], n1[1] - n0[1], n1[2] - n0[2]})));
+            }
+        }
+    }
+    return {position, normal};
+}
+
 struct Report {
     std::map<string, size_t> count;
     std::map<string, std::vector<double>> distances;
@@ -155,7 +182,7 @@ std::vector<Rider> check_equipment(Report& out, const gt3r::Volume& volume) {
     return presets;
 }
 
-void check_pose(Report& out, const tt::BikeRig& rig, const Rider& rider, int pitch, int steer,
+Skeleton check_pose(Report& out, const tt::BikeRig& rig, const Rider& rider, int pitch, int steer,
                 bool preset = false) {
     const auto c = rig.cockpit(1, steer * kPi / 180);
     auto input = still_posture(c);
@@ -186,12 +213,36 @@ void check_pose(Report& out, const tt::BikeRig& rig, const Rider& rider, int pit
     if (pitch == 45 && steer == 0) {
         const auto suit = rider.pose(s);
         ++out.count[preset ? "presets.skinned_poses" : "rider.skinned_poses"];
-        if (preset) return;
+        if (preset) return s;
         for (int i : {0, 1}) {
             const auto frame = race::node_matrix(s[i ? kRHand : kLHand]);
             out.measure("mesh.grip_to_glove", surface_gap(host(c.grip[i]), rider.glove[i], frame));
             out.measure("mesh.peg_to_suit", surface_gap(rig.pegs[i], suit));
         }
+    }
+    return s;
+}
+
+// Four seated poses of one bike, on every suit, glove and boot of the disc.
+void check_drawing(Report& out, const gt3r::Volume& volume, const tt::BikeRig& rig, const Rider& rider) {
+    std::vector<Skeleton> poses;
+    Report ignored;
+    for (int pitch : {30, 60})
+        for (int steer : {-10, 10}) poses.push_back(check_pose(ignored, rig, rider, pitch, steer));
+    for (const auto& e : volume.entries()) {
+        if (!e.path.starts_with("rider/")) continue;
+        const auto data = volume.read(e);
+        const auto parts = race::driver_parts(data);
+        if (std::ranges::none_of(parts, [](const auto& part) { return part.skinned; })) continue;
+        double position = 0, normal = 0;
+        for (const auto& pose : poses) {
+            const auto [p, n] = drawing_error(data, pose);
+            position = std::max(position, p);
+            normal = std::max(normal, n);
+        }
+        out.measure("drawn.position", position, e.path);
+        out.count["drawn.normals_match"] += normal < 1e-6;
+        ++out.count["drawn.sets"];
     }
 }
 
@@ -248,6 +299,8 @@ void check(const gt3r::Volume& volume, const string& model) {
     const auto presets = check_equipment(out, volume);
     for (const auto& bike : bikes)
         if (model.empty() || bike.model == model) check_bike(out, volume, db, bike, rider, presets);
+    const auto open = require(volume, "car/open/" + (model.empty() ? bikes.front().model : model));
+    check_drawing(out, volume, tt::BikeRig::from_car(open), rider);
     out.print();
 }
 } // namespace

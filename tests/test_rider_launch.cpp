@@ -72,9 +72,10 @@ void import_turned() {
     const auto world = rotate(s[kCranium].q, head.cranium) + s[kCranium].pos;
     check(near(head.center(body[2]), world), "The head centre survives the shoulder frame");
     const auto before = head.offset;
-    head.offset = {};
+    const V3 sentinel{f(0.25f), f(-0.5f), f(0.75f)};
+    head.offset = sentinel;
     tt::fall::import_pose(body, head, s, false);
-    check(head.offset.x.bits == 0 && head.offset.y.bits == 0, "Import without head leaves the offset");
+    check(same(head.offset, sentinel), "Import without head leaves the offset");
     tt::fall::import_pose(body, head, s, true);
     check(same(head.offset, before), "Import is repeatable");
 }
@@ -252,10 +253,8 @@ void draws_and_substeps() {
     check(tt::fall::launch(body, head, seated(false), in).state.substeps == 2, "Three riders select 2");
 
     // Large unsigned seeds use the halved conversion.
-    std::uint32_t big = 0;
-    for (std::uint32_t s = 1; s < 4096; ++s) {
-        if (s * 0x0900d309u + 1u >= 0x80000000u) { big = s; break; }
-    }
+    constexpr std::uint32_t big = 15;
+    static_assert(big * 0x0900d309u + 1u >= 0x80000000u, "the next word has its top bit set");
     in.seed = big;
     in.descriptor = 2;
     r = tt::fall::launch(body, head, seated(false), in);

@@ -1,5 +1,5 @@
 // Compare the pinned GT4 car readers with TT's stock motorcycles and static geometry.
-#include "assets.h"
+#include "tt/assets.h"
 #include "tt/bike_physics.h"
 
 #include "base/log.h"
