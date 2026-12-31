@@ -5,6 +5,7 @@
 #include "race/cinema_scene.h"
 #include "gt4r/race/light_model.h"
 #include "tt/bike_cues.h"
+#include "tt/bike_meter.h"
 #include "gt4r/formats/model/mdls.h"
 #include "tt/bike_joints.h"
 #include "gt4r/formats/model/car_model.h"
@@ -231,6 +232,9 @@ BikeVisual::BikeVisual(GpuContext& gpu,gt3r::Vfs& vfs,const Outfit& kit,ByteSpan
         for(int i=0;i<BikeDetail::Count;++i)if(!data[i].meshes.empty())
             pieces[i]=std::make_unique<GpuModel>(gpu,data[i]);
     }
+    for(size_t side=0;side<lit_dash.size();++side)
+        if(!model.lit[side].meshes.empty())lit_dash[side]=std::make_unique<GpuModel>(gpu,model.lit[side]);
+    model.lit={};
     model.parts={};
     const auto info=gt3r::rd32(car,0x10);
     const auto n=gt3r::rd32(car,info+0x40),at=gt3r::rd32(car,info+0x44);
@@ -308,6 +312,18 @@ void BikeVisual::cast(Items& items,const motion::Machine& bike,Vec3 eye,float ne
     if(rider_visible)rider(human,separated);
     if(passenger_visible)rider(*passenger,passenger_separated);
 }
+void BikeVisual::draw_dash(Items& items,const Mat4& body,const std::array<Mat4,Motorcycle::Count>& parts,
+                           const mods::Dash::Reading& reading) {
+    if(!model.dash || !(lit_dash[0] || lit_dash[1]))return;
+    model.dash->show(reading,shown_dash);
+    for(size_t side=0;side<lit_dash.size();++side) {
+        const auto& on=side?shown_dash.bars:shown_dash.chassis;
+        if(!lit_dash[side] || on.empty())continue;
+        auto& item=items.emplace_back(DrawItem{lit_dash[side].get(),body*parts[side?Motorcycle::Bars:Motorcycle::Chassis],0});
+        item.nodes=&on;
+        item.draw_distance=25; // too small to read from further off
+    }
+}
 BikeDetail::Selection BikeVisual::add(Items& items,const motion::Machine& bike,int camera,bool hidden,int picture,
                                       const BikeDetail::View& view,bool ghost,Shading shading) {
     const auto& s=bike.state;
@@ -380,6 +396,10 @@ BikeDetail::Selection BikeVisual::add(Items& items,const motion::Machine& bike,i
             items.push_back(item);
         }
     }
+    // The same numbers as the race display's (Instruments::draw).
+    const motion::F speed(s.get(0x5e0));
+    draw_dash(items,body,parts,{int(s.get(0x650)),motion::meter_speed(speed,false),motion::meter_speed(speed,true),
+                                s.bytes[0x540],speed.host(),miles,picture});
     // Flagged lens materials multiply their emission by the brake ramp.
     for(size_t j=from;j<items.size();++j)items[j].lamp=brake_strength;
     static const bool trace_wheels=std::getenv("TTR_TRACE_WHEELS")!=nullptr;

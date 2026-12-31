@@ -47,6 +47,7 @@ void BikeVisual::studio(Items& items,const riding::EditorMotion& editor,const Fo
     human.cast(items,cast);
     for(int i=0;i<Motorcycle::Brake;++i)
         if(pieces[i])items.push_back({pieces[i].get(),body*parts[i],-2});
+    draw_dash(items,body,parts,{});
     human.draw(items,false);
 }
 

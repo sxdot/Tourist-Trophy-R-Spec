@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 namespace tt {
 using namespace gt4r;
@@ -75,6 +76,12 @@ void wheels(std::vector<Motorcycle>& levels,ByteSpan data,const car::CarFile& fi
                 for(auto& x:v.pos)x*=fitted.rim_radius;
         tire.compute_bounds();
     }
+}
+// A dial's place, with Z along its axis.
+Mat4 dial(Vec3 at,Vec3 axis) {
+    const Vec3 aside=std::fabs(axis.y)<.9f?Vec3{0,1,0}:Vec3{1,0,0};
+    const Vec3 x=normalize(cross(aside,axis)),y=cross(axis,x);
+    return Mat4::from({x.x,x.y,x.z,0,y.x,y.y,y.z,0,axis.x,axis.y,axis.z,0,at.x,at.y,at.z,1});
 }
 } // namespace
 
@@ -226,18 +233,47 @@ std::vector<Motorcycle> Motorcycle::levels(ByteSpan file, ByteSpan paint, unsign
         const auto rest=m.transforms();
         constexpr std::pair<Part,mods::Piece> pieces[]={{Chassis,mods::Piece::Chassis},{Bars,mods::Piece::Bars},
             {Slider,mods::Piece::Fork},{Arm,mods::Piece::Swingarm},{Front,mods::Piece::FrontWheel},{Rear,mods::Piece::RearWheel}};
+        std::vector<Motorcycle> out(size_t(count),m);
+        // Its own parts have one level. The disc's wheels keep theirs.
+        auto& first_level=out.front();
+        const auto place=[&](Model& model,Part p) {
+            bake(model,affine_inverse(rest[p]));
+            model.compute_bounds();
+        };
         for(const auto& [p,piece]:pieces) {
             if(!own->has(piece))continue;
-            m.parts[p]=own->model(piece,color);
-            bake(m.parts[p],affine_inverse(rest[p]));
-            m.parts[p].compute_bounds();
+            first_level.parts[p]=own->model(piece,color);
+            place(first_level.parts[p],p);
         }
+        gt3r::gtm1::SharedBuilds shared;
         for(unsigned axle=0;axle<2;++axle) {
-            const auto p=axle?Rear:Front;
-            if(own->has(axle?mods::Piece::RearWheel:mods::Piece::FrontWheel))m.tire_meshes[axle]=m.parts[p].meshes.size();
-            else m.parts[p]=wheel(bytes,car,axle,block,lod,frame_alpha,m.tire_meshes[axle]);
+            if(own->has(axle?mods::Piece::RearWheel:mods::Piece::FrontWheel))
+                first_level.tire_meshes[axle]=first_level.parts[Front+axle].meshes.size();
+            else wheels(out,bytes,car,axle,block,first,frame_alpha,shared);
         }
-        return m;
+        if(own->dash) {
+            first_level.dash=own->dash;
+            const auto& pivot=own->def.rig.at("pivot");
+            for(size_t i=0;i<first_level.gauges.size();++i) {
+                const auto& n=i?own->dash->speed:own->dash->tach;
+                if(n.points.empty())continue;
+                auto& g=first_level.gauges[i];
+                g.parent=n.bars?Bars:Chassis;
+                // The .glb faces +Z from the ground, the bike -Z from its swingarm's pivot.
+                g.pivot=affine_inverse(rest[g.parent])*
+                    dial({pivot[0]-n.pivot[0],n.pivot[1]-pivot[1],pivot[2]-n.pivot[2]},{-n.axis[0],n.axis[1],-n.axis[2]});
+                g.inverse=affine_inverse(g.pivot);
+                auto& needle=first_level.parts[Gauge0+i];
+                needle=own->needle(i!=0,color);
+                place(needle,g.parent);
+            }
+            for(size_t side=0;side<2;++side) {
+                first_level.lit[side]=own->lit(side!=0,color);
+                place(first_level.lit[side],side?Bars:Chassis);
+            }
+            first_level.instruments(0,0,0,true);
+        }
+        return out;
     }
     ByteSpan set=bytes.subspan(car.body);
     Bytes numbered;
@@ -313,6 +349,17 @@ std::vector<Motorcycle> Motorcycle::levels(ByteSpan file, ByteSpan paint, unsign
 // and metres/second (37BB80). Each body script supplies its own stop,
 // angle range and axis. Draws already have their pivot baked into them.
 void Motorcycle::instruments(float rpm, float speed, float brake, bool reset) {
+    if(dash) {
+        const mods::Dash::Reading now{.rpm=int(rpm),.speed=speed};
+        const std::array degrees{dash->tach_degrees(now),dash->speed_degrees(now)};
+        for(size_t i=0;i<gauges.size();++i) {
+            auto& g=gauges[i];
+            g.degrees=degrees[i];
+            // About the dial's axis, which the pivot turns to Z.
+            g.transform=g.pivot*gt3r::render::rotate_z(g.degrees*std::numbers::pi_v<float>/180)*g.inverse;
+        }
+        return;
+    }
     if(script.empty())return;
     if(reset)script_state=mdls::ScriptState(script);
     auto& s=script_state;
@@ -404,6 +451,17 @@ Motorcycle::Model Motorcycle::display() && {
     for (int i = 0; i < Brake; ++i) {
         bake(parts[i], placement * frame[i]);
         gt3r::course::append_model(out, std::move(parts[i]));
+    }
+    if(dash) {
+        mods::Dash::Shown shown;
+        dash->show({},shown);
+        for(size_t side=0;side<lit.size();++side) {
+            const auto& on=side?shown.bars:shown.chassis;
+            auto part=gt3r::scene::extract(lit[side],[&](const auto& m) {return std::find(on.begin(),on.end(),m.node)!=on.end();});
+            for(auto& mesh:part.meshes)mesh.node=-1;
+            bake(part,placement*frame[side?Bars:Chassis]);
+            gt3r::course::append_model(out,std::move(part));
+        }
     }
     out.compute_bounds();
     return out;

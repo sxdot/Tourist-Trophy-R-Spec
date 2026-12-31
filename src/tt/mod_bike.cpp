@@ -2,7 +2,9 @@
 #include "tt/mod_rig.h"
 
 #include "base/log.h"
+#include "formats/course/course_model.h"
 #include "formats/json.h"
+#include "formats/png_reader.h"
 #include "gt4r/formats/course/course_recipe.h"
 #include "gt4r/formats/model/car_model.h"
 #include "gt4r/race/car_lamps.h"
@@ -18,8 +20,9 @@ namespace tt::mods {
 using namespace gt4r;
 using gt3r::json::Value;
 namespace {
-constexpr char kMagic[8] = {'T', 'T', 'R', 'B', 'I', 'K', 'E', '1'};
-constexpr size_t kFooter = 24; // glb offset and size, INI offset and size, then the magic
+constexpr char kMagic[8] = {'T', 'T', 'R', 'B', 'I', 'K', 'E', '2'};
+constexpr size_t kFooter = 32; // offset and size of the glb, the INI and the pictures, then the magic
+constexpr int kObjects = 100;  // the first of the dash's objects among the owners of a node
 constexpr size_t kRig = 0xe4;
 
 std::string_view text_of(ByteSpan bytes) { return {reinterpret_cast<const char*>(bytes.data()), bytes.size()}; }
@@ -31,11 +34,14 @@ std::string_view document(ByteSpan glb) {
     return text_of(glb.subspan(20, size));
 }
 
-std::optional<Piece> named(std::string name) {
-    name = gt3r::to_lower(name);
-    // Blender numbers a second object of the same name.
+// Blender numbers a second object of the same name.
+std::string unnumbered(std::string name) {
     if (const auto dot = name.rfind('.'); dot != std::string::npos && name.find_first_not_of("0123456789", dot + 1) == std::string::npos)
         name.resize(dot);
+    return name;
+}
+
+std::optional<Piece> named(const std::string& name) {
     static constexpr std::pair<std::string_view, Piece> names[] = {
         {"chassis", Piece::Chassis}, {"bars", Piece::Bars}, {"fork", Piece::Fork}, {"swingarm", Piece::Swingarm},
         {"front_wheel", Piece::FrontWheel}, {"rear_wheel", Piece::RearWheel}, {"shadow", Piece::Shadow}};
@@ -44,32 +50,43 @@ std::optional<Piece> named(std::string name) {
     return std::nullopt;
 }
 
-// Each node's part: its own name, else the nearest named node above it, else the chassis.
-std::vector<Piece> node_pieces(const Value& doc) {
+// Who each node belongs to: a Piece or an object of the dash, by its own name, else
+// the nearest named node above it, else the chassis.
+std::vector<int> node_owners(const Value& doc, const std::vector<std::string>& objects) {
+    const auto owner = [&](const Value& node) -> std::optional<int> {
+        const auto name = gt3r::to_lower(node["name"].string());
+        for (const auto& known : {name, unnumbered(name)})
+            if (const auto it = std::find(objects.begin(), objects.end(), known); it != objects.end())
+                return kObjects + int(it - objects.begin());
+        const auto piece = named(unnumbered(name));
+        return piece ? std::optional<int>(int(*piece)) : std::nullopt;
+    };
     const auto& nodes = doc["nodes"].items();
     std::vector<int> parent(nodes.size(), -1);
     for (size_t i = 0; i < nodes.size(); ++i)
         for (const auto& child : nodes[i]["children"].items())
             if (const int k = child.integer(-1); k >= 0 && size_t(k) < nodes.size()) parent[size_t(k)] = int(i);
-    std::vector<Piece> out(nodes.size(), Piece::Chassis);
+    std::vector<int> out(nodes.size(), int(Piece::Chassis));
     for (size_t i = 0; i < nodes.size(); ++i) {
         int at = int(i);
         for (int depth = 0; at >= 0 && depth < 64; ++depth, at = parent[size_t(at)])
-            if (const auto piece = named(nodes[size_t(at)]["name"].string())) {
-                out[i] = *piece;
+            if (const auto found = owner(nodes[size_t(at)])) {
+                out[i] = *found;
                 break;
             }
     }
     return out;
 }
 
-// The file with one part's meshes alone. Every node keeps its place.
-Bytes only(ByteSpan glb, Piece piece, bool outline) {
+std::vector<std::string> objects_of(const std::optional<Dash>& dash) { return dash ? dash->objects() : std::vector<std::string>{}; }
+
+// The file with one owner's meshes alone. Every node keeps its place.
+Bytes only(ByteSpan glb, const std::vector<std::string>& objects, int owner, bool outline) {
     Value doc = Value::parse(document(glb));
-    const auto pieces = node_pieces(doc);
+    const auto pieces = node_owners(doc, objects);
     Value* nodes = doc.member("nodes");
     for (size_t i = 0; i < pieces.size(); ++i)
-        if (pieces[i] != piece) nodes->item(i)->erase("mesh");
+        if (pieces[i] != owner) nodes->item(i)->erase("mesh");
     if (Value* meshes = outline ? doc.member("meshes") : nullptr)
         for (size_t i = 0; i < meshes->size(); ++i)
             if (Value* prims = meshes->item(i)->member("primitives"))
@@ -141,7 +158,8 @@ std::optional<Body> body(ByteSpan file) {
     if (file.size() < kFooter || std::memcmp(file.data() + file.size() - 8, kMagic, 8) != 0) return std::nullopt;
     const size_t at = file.size() - kFooter;
     const size_t glb = rd32(file, at), glb_size = rd32(file, at + 4), ini = rd32(file, at + 8), ini_size = rd32(file, at + 12);
-    if (glb > at || glb_size > at - glb || ini > at || ini_size > at - ini) throw FormatError("Damaged mod bike");
+    const size_t art = rd32(file, at + 16), art_size = rd32(file, at + 20);
+    if (glb > at || glb_size > at - glb || ini > at || ini_size > at - ini || art > at || art_size > at - art) throw FormatError("Damaged mod bike");
     if (!glb_size) return std::nullopt;
     Body out;
     out.glb = file.subspan(glb, glb_size);
@@ -149,17 +167,114 @@ std::optional<Body> body(ByteSpan file) {
     auto def = db::parse_mod_car(text_of(file.subspan(ini, ini_size)), &error);
     if (!def) throw FormatError("Mod bike: " + error);
     out.def = std::move(*def);
+    if (!out.def.dash.empty()) {
+        out.dash = read_dash(out.def.dash, out.def.max_rpm, &error);
+        if (!out.dash) throw FormatError("Mod bike: " + error);
+    }
+    for (auto rest = file.subspan(art, art_size); rest.size() >= 8;) {
+        const size_t name = rd32(rest, 0), size = rd32(rest, 4);
+        if (name > rest.size() - 8 || size > rest.size() - 8 - name) throw FormatError("Damaged mod bike");
+        out.pictures.emplace(text_of(rest.subspan(8, name)), rest.subspan(8 + name, size));
+        rest = rest.subspan(8 + name + size);
+    }
     const Value doc = Value::parse(document(out.glb));
-    const auto pieces = node_pieces(doc);
-    for (size_t i = 0; i < pieces.size(); ++i)
-        if (doc["nodes"][i].has("mesh")) out.pieces |= 1u << int(pieces[i]);
+    const auto objects = objects_of(out.dash);
+    const auto pieces = node_owners(doc, objects);
+    std::vector<bool> found(objects.size());
+    for (size_t i = 0; i < pieces.size(); ++i) {
+        if (!doc["nodes"][i].has("mesh")) continue;
+        if (pieces[i] >= kObjects) found[size_t(pieces[i] - kObjects)] = true;
+        else out.pieces |= 1u << pieces[i];
+    }
+    for (size_t i = 0; i < objects.size(); ++i)
+        if (!found[i]) out.missing.push_back(objects[i]);
     if (!out.has(Piece::Chassis)) throw FormatError("Mod bike " + out.def.label + ": the .glb has no chassis");
     return out;
 }
 
 gt3r::scene::Model Body::model(Piece piece, unsigned paint, bool outline) const {
-    if (!has(piece)) return {};
+    return has(piece) ? object(int(piece), paint, outline, true) : gt3r::scene::Model{};
+}
+
+int Body::find(const std::string& name) const {
+    if (std::find(missing.begin(), missing.end(), name) != missing.end()) return -1;
+    const auto all = objects_of(dash);
+    const auto it = std::find(all.begin(), all.end(), name);
+    return it == all.end() ? -1 : kObjects + int(it - all.begin());
+}
+
+gt3r::scene::Model Body::needle(bool speed, unsigned paint) const {
+    const int owner = dash ? find(std::string(speed ? Dash::kSpeed : Dash::kTach)) : -1;
+    return owner < 0 ? gt3r::scene::Model{} : object(owner, paint, false, true);
+}
+
+gt3r::scene::Model Body::lit(bool bars, unsigned paint) const {
+    namespace scene = gt3r::scene;
+    scene::Model out;
+    if (!dash) return out;
+    // Read at night as by day: no light falls on them.
+    const auto glow = [](scene::Primitive& p) {
+        p.flags |= scene::kUnlit;
+        p.material = {};
+    };
+    size_t place = 0;
+    std::map<std::string, int> textures;
+    for (const auto* number : {&dash->speed_digits, &dash->rpm_digits, &dash->gear_digit}) {
+        for (const auto& name : number->places) {
+            const size_t at = place++;
+            const int owner = number->bars == bars ? find(name) : -1;
+            const auto picture = pictures.find(number->picture);
+            if (owner < 0 || picture == pictures.end()) continue;
+            auto [it, fresh] = textures.try_emplace(number->picture, int(out.textures.size()));
+            if (fresh) {
+                auto image = gt3r::decode_png(picture->second, 4096);
+                scene::Texture t;
+                t.name = def.label + "/" + number->picture;
+                t.width = image.width, t.height = image.height;
+                t.rgba = std::move(image.rgba);
+                t.clamp_u = t.clamp_v = true;
+                out.textures.push_back(std::move(t));
+            }
+            const auto flat = object(owner, paint, true, false);
+            for (int cell = 0; cell < Dash::kCells; ++cell)
+                for (auto mesh : flat.meshes) {
+                    mesh.node = Dash::digit(at, cell);
+                    for (auto& v : mesh.vertices) {
+                        v.uv[0] = (float(cell) + std::clamp(v.uv[0], 0.f, 1.f)) / Dash::kCells;
+                        v.uv[1] = std::clamp(v.uv[1], 0.f, 1.f);
+                        v.color = 0xFFFFFFFFu;
+                    }
+                    for (auto& p : mesh.primitives) {
+                        glow(p);
+                        p.texture = it->second;
+                        p.flags |= scene::kAlphaBlend | scene::kNoDepthWrite | scene::kDoubleSided;
+                        p.uv_region[0] = float(cell) / Dash::kCells, p.uv_region[2] = float(cell + 1) / Dash::kCells;
+                        p.uv_region[1] = 0, p.uv_region[3] = 1;
+                    }
+                    out.meshes.push_back(std::move(mesh));
+                }
+        }
+    }
+    const auto lamp = [&](const std::string& name, int id) {
+        const int owner = find(name);
+        if (owner < 0) return;
+        auto part = object(owner, paint, false, false);
+        for (auto& mesh : part.meshes) {
+            mesh.node = id;
+            for (auto& p : mesh.primitives) glow(p);
+        }
+        gt3r::course::append_model(out, std::move(part));
+    };
+    if (dash->bar_bars == bars)
+        for (size_t i = 0; i < dash->bar.size(); ++i) lamp(dash->bar[i], dash->segment(i));
+    if (!dash->shift.empty() && dash->shift_bars == bars) lamp(dash->shift, dash->light());
+    out.compute_bounds();
+    return out;
+}
+
+gt3r::scene::Model Body::object(int owner, unsigned paint, bool outline, bool reflections) const {
     gt3r::GlbOptions o;
+    o.reflections = reflections;
     if (!def.paints.empty()) {
         const auto& rgb = def.paints[std::min<size_t>(paint, def.paints.size() - 1)].second;
         o.paint = std::array<float, 3>{rgb[0] / 255.f, rgb[1] / 255.f, rgb[2] / 255.f};
@@ -167,7 +282,7 @@ gt3r::scene::Model Body::model(Piece piece, unsigned paint, bool outline) const 
     o.materials = def.materials;
     o.looks = gt4r::race::own_body_looks();
     o.reflection_rows = std::array<float, 2>{1, 0};
-    auto out = gt3r::load_glb(only(glb, piece, outline), o, def.label);
+    auto out = gt3r::load_glb(only(glb, objects_of(dash), owner, outline), o, def.label);
     const auto& p = def.rig.at("pivot");
     for (auto& mesh : out.meshes) {
         mesh.lod = 0;
@@ -177,7 +292,7 @@ gt3r::scene::Model Body::model(Piece piece, unsigned paint, bool outline) const 
     return out;
 }
 
-Bytes compose(ByteSpan donor, const std::string& ini, ByteSpan glb) {
+Bytes compose(ByteSpan donor, const std::string& ini, ByteSpan glb, const std::map<std::string, Bytes>& pictures) {
     std::string error;
     const auto d = db::parse_mod_car(ini, &error);
     if (!d) throw FormatError(error);
@@ -197,12 +312,22 @@ Bytes compose(ByteSpan donor, const std::string& ini, ByteSpan glb) {
     out.insert(out.end(), glb.begin(), glb.end());
     const size_t text = out.size();
     out.insert(out.end(), ini.begin(), ini.end());
+    const size_t art = out.size();
+    for (const auto& [name, bytes] : pictures) {
+        const size_t head = out.size();
+        out.resize(head + 8);
+        gt3r::write_le<u32>(out, head, u32(name.size())), gt3r::write_le<u32>(out, head + 4, u32(bytes.size()));
+        out.insert(out.end(), name.begin(), name.end());
+        out.insert(out.end(), bytes.begin(), bytes.end());
+    }
+    const size_t art_size = out.size() - art;
     out.resize((out.size() + 3) & ~size_t(3));
     const size_t foot = out.size();
     out.resize(foot + kFooter);
     gt3r::write_le<u32>(out, foot, u32(at)), gt3r::write_le<u32>(out, foot + 4, u32(glb.size()));
     gt3r::write_le<u32>(out, foot + 8, u32(text)), gt3r::write_le<u32>(out, foot + 12, u32(ini.size()));
-    std::memcpy(out.data() + foot + 16, kMagic, 8);
+    gt3r::write_le<u32>(out, foot + 16, u32(art)), gt3r::write_le<u32>(out, foot + 20, u32(art_size));
+    std::memcpy(out.data() + foot + 24, kMagic, 8);
     return out;
 }
 
@@ -253,12 +378,31 @@ gt3r::Vfs::CourseRecipes recipes(const gt3r::Volume* disc, std::string language)
         try {
             const auto glb = gt3r::read_mod_folder_file(root, def->model_file);
             if (!glb) throw FormatError("missing " + def->model_file);
-            auto out = compose(*donor, text, *glb);
+            std::map<std::string, Bytes> pictures;
+            std::vector<std::string> notes;
+            if (const auto dash = def->dash.empty() ? std::nullopt : read_dash(def->dash, def->max_rpm, nullptr))
+                for (const auto* number : {&dash->speed_digits, &dash->rpm_digits, &dash->gear_digit}) {
+                    if (number->picture.empty() || pictures.contains(number->picture)) continue;
+                    auto bytes = gt3r::read_mod_folder_file(root, number->picture);
+                    const auto size = bytes ? gt3r::png_size(*bytes) : std::nullopt;
+                    if (!size) {
+                        notes.push_back(number->picture + (bytes ? " is not a PNG" : " is missing"));
+                        continue;
+                    }
+                    if (size->first % Dash::kCells) notes.push_back(number->picture + ": its width does not divide into 11 cells");
+                    pictures.emplace(number->picture, std::move(*bytes));
+                }
+            auto out = compose(*donor, text, *glb, pictures);
             // Read each part once here: a race cannot start without its bikes' files.
             std::lock_guard lock(checked->mutex);
             if (!checked->labels.contains(label)) {
                 const auto own = body(out);
                 for (int i = 0; own && i < int(Piece::Count); ++i) own->model(Piece(i), 0);
+                if (own && own->dash) {
+                    for (const bool side : {false, true}) own->needle(side, 0), own->lit(side, 0);
+                    for (const auto& name : own->missing) notes.push_back("the .glb has no object named " + name);
+                }
+                for (const auto& note : notes) LOG_WARN("Mod bike %s: [dash] %s", label.c_str(), note.c_str());
                 checked->labels.insert(label);
             }
             return out;

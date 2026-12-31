@@ -118,6 +118,11 @@ the pivot, so give all of them for a bike of another shape.
 | `peg` | one foot peg. The other is its mirror |
 | `stand` | the foot of the side stand |
 
+### [dash]
+
+Needles that turn, digital speed, revs and gear, a bar tachometer and a shift light: see
+[Working dashboards](DASH_MODS.md).
+
 ### [lamps]
 
 `head`, `tail` and `brake` place the lamps' glow, as in a car mod: `head = 0.1 0.9 0.7, -0.1 0.9 0.7`. What a
@@ -127,4 +132,4 @@ lamp leaves out is taken from the donor's nearest lamp.
 
 - A mod's body has one level of detail. Keep it near 60,000 triangles.
 - A mod's own wheels turn without the disc's motion blur.
-- The gauges' needles do not move on a mod's own body.
+- The donor's gauges do not show on a mod's own body. Give it its own: [Working dashboards](DASH_MODS.md).

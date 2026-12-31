@@ -179,7 +179,7 @@ list(REMOVE_ITEM tt_patched vfs.cpp gpu_context.cpp view3d.cpp replay_script.cpp
 list(REMOVE_ITEM tt_core "${CMAKE_SOURCE_DIR}/src/gt4r/race/replay_script.cpp")
 # The menu and the simulation use the same spec and engine converters.
 # Build them below both callers to keep the static library graph acyclic.
-set(tt_bike_sources "${tt_root}/src/tt/bike_setup.cpp" "${tt_root}/src/tt/bike_engine.cpp" "${tt_root}/src/tt/mod_rig.cpp" "${tt_root}/src/tt/mod_course.cpp")
+set(tt_bike_sources "${tt_root}/src/tt/bike_setup.cpp" "${tt_root}/src/tt/bike_engine.cpp" "${tt_root}/src/tt/mod_rig.cpp" "${tt_root}/src/tt/mod_dash.cpp" "${tt_root}/src/tt/mod_course.cpp")
 set_source_files_properties(${tt_bike_sources} "${tt_include}/gt4r/formats/db/mod_cars.cpp" PROPERTIES INCLUDE_DIRECTORIES "${tt_root}/src")
 list(APPEND tt_core "${tt_overlay}/gt4r/app/replay_script.cpp" ${tt_bike_sources})
 set_property(TARGET gt4r_engine PROPERTY SOURCES "${tt_core}")

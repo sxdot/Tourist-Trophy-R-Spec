@@ -104,6 +104,11 @@ struct BikeVisual {
     std::array<Wheel,2> wheels;
     float wheel_time=0;
     std::array<std::unique_ptr<render::GpuModel>,BikeDetail::Count> pieces;
+    // A mod bike's digits, bar and shift light, on its chassis and on its bars.
+    std::array<std::unique_ptr<render::GpuModel>,2> lit_dash;
+    mods::Dash::Shown shown_dash;
+    static inline bool miles=false; // the player's units, for a dash that follows them
+    void draw_dash(Items&,const render::Mat4& body,const std::array<render::Mat4,Motorcycle::Count>& parts,const mods::Dash::Reading&);
     gt3r::Bytes mounts;
     std::vector<gt4r::race::CameraMount> cameras;
     render::Vec3 box_min{},box_max{};

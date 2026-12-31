@@ -5,6 +5,7 @@
 #include "supersport.h"
 #include "tt/progress.h"
 #include "tt/mod_bike.h"
+#include "tt/mod_dash.h"
 #include "tt/rider_edit.h"
 #include "tt/rider_card.h"
 #include "tt/storage.h"
@@ -26,7 +27,73 @@ template<class F> void rejects(F test) {
     try {test();}catch(const FormatError&){return;}
     throw FormatError("Expected failure");
 }
+// The [dash] section of a mod bike: what it takes, what it refuses, what it shows.
+void mod_dash() {
+    using tt::mods::Dash;
+    using Text=tt::mods::DashText;
+    auto read=[](const Text& text,std::optional<float> top=std::nullopt) {
+        string why;
+        auto d=tt::mods::read_dash(text,top,&why);
+        check(d.has_value(),why);
+        return *d;
+    };
+    auto refuses=[](const Text& text,const string& part) {
+        string why;
+        check(!tt::mods::read_dash(text,std::nullopt,&why) && why.starts_with("[dash] ") && why.find(part)!=string::npos,
+              "Dash error about "+part+": "+why);
+    };
+    auto near=[](float a,float b) {return std::abs(a-b)<.01f;};
+    const Text needle{{"tach_pivot","0.05 0.98 0.52"},{"tach_axis","0 0.42 -0.91"},{"tach_sweep_deg","-240"}};
+    auto with=[](Text t,const Text& more) {
+        for(const auto& [k,v]:more)t[k]=v;
+        return t;
+    };
+    auto d=read(needle,12000.f);
+    check(!d.tach.bars && d.speed.points.empty() && !d.lit() && d.objects()==std::vector<string>{"tach_needle"},"Dash needle");
+    check(near(d.tach_degrees({.rpm=6000}),-120) && near(d.tach_degrees({.rpm=13000}),-240),"Dash sweep");
+    d=read(with(needle,{{"tach_max","16000"},{"parent","bars"}}),12000.f);
+    check(d.tach.bars && near(d.tach_degrees({.rpm=8000}),-120),"Dash dial maximum and parent");
+    check(!read(with(needle,{{"parent","bars"},{"tach_parent","chassis"}}),12000.f).tach.bars,"Dash needle parent");
+    d=read({{"speed_pivot","0 1 0"},{"speed_axis","0 0 -2"},{"speed_points","0:120 100:0 300:-120"},{"speed_units","mph"}});
+    check(near(d.speed.axis[2],-1) && near(d.speed_degrees({}),120) && near(d.speed_degrees({.speed=44.704f}),0) &&
+          near(d.speed_degrees({.speed=89.408f}),-60),"Dash points in mph");
+
+    d=read({{"digits","pictures/digits.png"},{"speed_digits","S1 s2 s3"},{"gear_digit","gear"},{"gear_parent","bars"},
+            {"tach_bar","b1 b2 b3"},{"tach_bar_range","2000 4000"},{"shift_light","shift"},{"shift_rpm","5000"},{"shift_blink","yes"}});
+    Dash::Shown shown;
+    using Ids=std::vector<std::uint16_t>;
+    auto id=[](int n) {return std::uint16_t(n);};
+    d.show({},shown);
+    check(shown.chassis==Ids{id(Dash::digit(2,0))} && shown.bars==Ids{id(Dash::digit(3,Dash::kNeutral))},"Dash at rest");
+    d.show({.rpm=3000,.kmh=87,.mph=54,.gear=3},shown);
+    check(shown.chassis==Ids{id(Dash::digit(1,8)),id(Dash::digit(2,7)),id(d.segment(0)),id(d.segment(1))} &&
+          shown.bars==Ids{id(Dash::digit(3,3))},"Dash while riding");
+    d.show({.rpm=5000,.kmh=1200},shown);
+    check(shown.chassis.size()==7 && shown.chassis[0]==Dash::digit(0,9) && shown.chassis.back()==d.light(),"Dash shift light");
+    d.show({.rpm=5000,.picture=6},shown);
+    check(shown.chassis.back()==d.segment(2),"Dash blinking");
+    d.units=Dash::Units::Player;
+    d.leading_zeros=true;
+    d.show({.kmh=87,.mph=54,.player_mph=true},shown);
+    check(shown.chassis==Ids{id(Dash::digit(0,0)),id(Dash::digit(1,5)),id(Dash::digit(2,4))},"Dash in the player's units");
+
+    refuses(needle,"tach_max");
+    refuses({{"tach_axis","0 0 -1"},{"tach_sweep_deg","-240"}},"tach_pivot");
+    refuses(with(needle,{{"tach_axis","0 0 0"},{"tach_max","9000"}}),"tach_axis");
+    refuses(with(needle,{{"tach_points","0:0 9000:-240"}}),"not both");
+    refuses({{"speed_pivot","0 1 0"},{"speed_axis","0 0 -1"},{"speed_points","0:0 90:-20 80:-30"}},"must rise");
+    refuses({{"parent","fork"}},"chassis or bars");
+    refuses({{"speed_digits","a b c"}},"picture");
+    refuses({{"digits","d.png"},{"speed_digits","a b c d"}},"1 to 3");
+    refuses({{"digits","d.png"},{"speed_digits","a a"}},"named twice");
+    refuses({{"digits","d.png"},{"gear_digit","bars"}},"part of the bike");
+    refuses({{"tach_bar","a b"}},"tach_bar_range");
+    refuses({{"shift_light","a"}},"shift_rpm");
+    for(const auto* key:{"parent","tach_points","shift_blink"})check(tt::mods::dash_key(key),"Dash key");
+    check(!tt::mods::dash_key("tach"),"Unknown dash key");
+}
 void releases() {
+    mod_dash();
     auto disc=[](const string& serial,const string& version,const string& video)->const tt::Release& {
         return tt::identify(gt3r::IniDocument::parse("BOOT2 = cdrom0:\\"+serial+";1\r\nVER = "+version+
                                                      "\r\nVMODE = "+video+"\r\n"));

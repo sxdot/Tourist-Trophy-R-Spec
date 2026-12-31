@@ -1,6 +1,7 @@
 #pragma once
 
 #include "tt/bike_rig.h"
+#include "tt/mod_dash.h"
 #include "scene/model.h"
 #include "gt4r/formats/model/model_script.h"
 #include <vector>
@@ -27,6 +28,9 @@ struct Motorcycle {
     std::array<Gauge,2> gauges;
     gt4r::mdls::Script script;
     gt4r::mdls::ScriptState script_state;
+    // A mod's own dash. Its needles are the two gauges.
+    std::optional<mods::Dash> dash;
+    std::array<Model,2> lit; // on the chassis, on the bars
     void instruments(float rpm, float speed, float brake, bool reset=false);
     static std::string plate(gt3r::ByteSpan file,int number=-1);
     static Motorcycle read(gt3r::ByteSpan file, gt3r::ByteSpan paint, unsigned color, int lod = 0,

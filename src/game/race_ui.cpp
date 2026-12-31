@@ -2,6 +2,7 @@
 #include "app/overlay_draw.h"
 #include "game/online_race.h"
 #include "game/playback.h"
+#include "game/visual.h"
 #include "gt4r/app/game_area.h"
 #include "gt4r/menu/game.h"
 #include "gt4r/race/race_flow.h"
@@ -37,6 +38,7 @@ void Instruments::draw(Ui& ui,const tt::race::Session& race,const Ride& ride,int
                        gt3r::overlay::Host* overlays,const OnlineRide* network) {
     gt4r::game_area::set_width(ui.width());
     display->set_mph(!metric);
+    BikeVisual::miles=!metric;
     const auto& e=race.entries.at(player);
     const auto& b=race.field.bikes.at(player);
     const auto& s=b.state;
