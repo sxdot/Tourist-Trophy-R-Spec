@@ -104,8 +104,8 @@ public:
     ~OnlineScreen() override {
         directory_.withdraw();
         directory_.stop_browsing();
+        reset_source();
     }
-    ~OnlineScreen() override { reset_source(); }
     void read_courses() {
         std::vector<gt3r::LobbyCourse> tracks;
         for (auto i : db_->circuits) {

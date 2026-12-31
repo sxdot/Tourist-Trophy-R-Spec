@@ -2034,7 +2034,7 @@ diff --git a/screen_controls.cpp b/screen_controls.cpp
 +            const NativePage::Did did = native_.update(app, dt, look(app), rows_);
 +            if (NativePage::on()) {
 +                if (did.back) return leave(app);
-+                if (did.select && selected_binding()) clear_selected(in);
++                if (did.select && selected_binding()) clear_selected();
 +                changed_ = changed_ || did.changed;
 +                return build(app);
              }
