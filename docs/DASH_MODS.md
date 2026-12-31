@@ -1,7 +1,7 @@
 # Working dashboards for mod bikes
 
-> **Draft.** This describes a feature that is still being built. It is not in any released version of
-> Tourist Trophy R-Spec yet, and names may change before it is.
+> This needs a version of Tourist Trophy R-Spec newer than 1.0.0. In 1.0.0, and in test builds from before
+> December 31, 2026, the dash does not work.
 
 A mod bike with its own body can have a working dash:
 
@@ -150,6 +150,9 @@ gear_digit = gear
 | `leading_zeros` | `yes` shows 087, `no` shows 87 with the first place blank. `no` if you leave it out |
 | `speed_digits_picture`, `rpm_digits_picture`, `gear_digits_picture` | A different picture for one of them, with the same 11 cells |
 
+Cover any numbers printed on your model's own screen, or they will show behind yours. A dark flat panel works
+well: put it just above the screen, and the digits about 1 mm above the panel.
+
 A number too big for its places shows all nines, so give the speed three places and the revs five.
 
 ## Speed units
@@ -281,8 +284,14 @@ shift_blink = yes
 | Numbers are backward or upside down | The rectangle's UV map is flipped |
 | Numbers are in the wrong order | List them left to right **as the rider sees them** |
 | Half of one digit and half of the next | The picture's 11 cells aren't the same width |
+| Other numbers show behind yours | They are printed on the model's own screen. Cover it with a dark panel |
 | Numbers flicker | The rectangle is touching the screen behind it. Move it 1 mm toward the rider |
 | Nothing moves | The object's name doesn't match the `.ini`, or was joined to another object |
 | The dash stays still while the bars turn, or the other way around | `parent` |
 
-The dash reads 0 and N in the menus. Ride the bike to test it, and use the rider's view to see it up close.
+The dash reads 0 and N in the menus. To see it up close while riding, press the view button until you
+get the **Helmet** view, the one that shows the front of the bike and its dash.
+
+If a rectangle, segment or picture in the `.ini` can't be found, the rest of the dash still works. A mistake
+in the settings themselves, such as a `shift_light` with no `shift_rpm`, leaves the whole bike out of the game until
+it is fixed. Both are explained in `ttr.log`, in the game's data folder: look for lines with `[dash]`.
