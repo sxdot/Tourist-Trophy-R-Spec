@@ -163,7 +163,7 @@ void gamebanana_course(gt3r::Volume& disc, gt4r::db::SpecDb& db) {
     const auto bytes = [](std::string_view s) { return Bytes(s.begin(), s.end()); };
     const auto zip = gt3r::write_zip({
         {"club/mod.ini", bytes("[mod]\nname = Club\n")},
-        {"club/courses/club_ring.ini", bytes("[course]\nname = Club Ring\nbase = tt_tsukuba\n")},
+        {"club/courses/club_ring.ini", bytes("[course]\nname = Club Ring\nbase = tsukuba\n")},
         {"extra/mod.ini", bytes("[mod]\nname = Extra\n")},
         {"extra/courses/extra_ring.ini", bytes("[course]\nname = Extra Ring\nbase = tt_tsukuba\n")}});
     const auto profile = bytes(R"({"_idRow":42,"_sName":"Course pack","_sInitialVisibility":"show","_aGame":{"_idRow":26838},
@@ -186,6 +186,9 @@ void gamebanana_course(gt3r::Volume& disc, gt4r::db::SpecDb& db) {
     gt4r::net::Member host;
     host.course = "club_ring";
     const auto course = gt3r::game::build_course_package(vfs, gt4r::net::gt4_course_format(), host.course);
+    // A course made for GT4 names its base as that game does. Each player's own disc gives it.
+    const auto received = gt3r::game::read_course_package(course.blob, vfs, gt4r::net::gt4_course_format(), host.course);
+    check(received.label == host.course, "a GT4 course's package");
     const auto source = gt4r::net::GameBananaSources(owner).describe(host, db, vfs, course.offer.hash).course;
     check(source == gb::Source{42, 99}, "TT browser receipt");
     gt4r::net::GameBananaRequest request{gt4r::net::PackageKind::Course, source, false,
