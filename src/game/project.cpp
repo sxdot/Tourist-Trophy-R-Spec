@@ -166,6 +166,10 @@ menu::Runtime& ProjectScreen::configure(App& app) {
         LOG_WARN("Tourist Trophy menu configuration not loaded");
     return runtime;
 }
+gt3r::TouchLayout ProjectScreen::touch_layout() const {
+    return host.config().get("touch","menus").value_or("on")=="off"?gt3r::TouchLayout::None:gt3r::TouchLayout::Menu;
+}
+
 ProjectScreen::~ProjectScreen() {
     if(auto* sound=host.sound())sound->stop();
 }

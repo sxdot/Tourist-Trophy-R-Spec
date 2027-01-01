@@ -15,7 +15,8 @@ rider slot in the parent VM. See [settings ownership](options.md) for the
 controls and display pages that hand off to GT4R.
 
 On touch screens, [disc projects](../../src/game/project.h) ask for the
-menu pad alongside direct taps. The title shortcut moves below any
+menu pad alongside direct taps, unless **Settings > Touch > Controls in menus** is Hidden
+(`[touch] menus = off`). The race keeps its controls either way. The title shortcut moves below any
 controls that occupy its corner. The [race screen](../../src/game/race.cpp)
 switches back to that pad when the result movie takes input, even while
 other riders are finishing.
