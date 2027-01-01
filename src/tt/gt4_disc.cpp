@@ -139,8 +139,8 @@ Bytes course_row(const std::string& label) {
 }
 
 std::string missing(const std::string& label) {
-    if (disc()) return "there is no course '" + label + "' on your Tourist Trophy or Gran Turismo 4 disc";
-    if (const auto why = problem(); !why.empty()) return "needs '" + label + "' from Gran Turismo 4. " + why;
-    return "needs '" + label + "' from Gran Turismo 4: add your disc under Settings > Disc & saves";
+    if (disc()) return "There is no course '" + label + "' on your Tourist Trophy or Gran Turismo 4 disc";
+    if (const auto why = problem(); !why.empty()) return "Needs '" + label + "' from Gran Turismo 4. " + why;
+    return "Needs '" + label + "' from Gran Turismo 4: add your disc under Settings > Disc & saves";
 }
 } // namespace tt::gt4
