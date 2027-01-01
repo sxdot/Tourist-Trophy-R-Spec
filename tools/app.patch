@@ -38,7 +38,18 @@ diff --git a/app.h b/app.h
  namespace gt4r {
  
  using gt3r::Color;
-@@ -156,14 +157,17 @@ public:
+@@ -137,6 +138,10 @@ public:
+     void request_disc(std::string path);
+     // The discs opened before ([game] recent1.., the latest first), what each was then, and one taken off the list.
+     std::vector<std::string> recent_discs() const;
++    // iOS: the images in the app's own folder (Files app: On My iPhone > Tourist Trophy R-Spec) not opened before. Elsewhere none.
++    std::vector<std::string> folder_discs() const;
++    // iOS: the player fills the app's own folder in the Files app. TTR_APP_FOLDER=1 shows its pages elsewhere, for a check.
++    static bool has_app_folder();
+     std::optional<gt3r::platform::DiscRecord> disc_record(const std::string& path) const;
+     void forget_disc(const std::string& path);
+ 
+@@ -156,14 +161,17 @@ public:
      // The device test (render/device_test.h; docs/ARCHITECTURE.md "Device test", app/device_test.cpp): Settings > Display's
      // "Performance benchmark" starts a copy of the game that measures a section of a race and writes what each Automatic setting means on
      // this device; a hand-set value always wins.
@@ -58,7 +69,7 @@ diff --git a/app.h b/app.h
      std::string device_test_gpu() const;
      // The result's settings the player chose by hand, which win over it: how many, and using the result's instead.
      int device_test_hand_set() const;
-@@ -239,10 +243,15 @@ public:
+@@ -239,10 +247,15 @@ public:
      // The mods folder read again; a mod switched on or off for this disc.
      void rescan_mods(std::vector<gt3r::ModInfo>* scanned = nullptr);
      void set_mod_enabled(const std::string& id, bool on);
@@ -74,7 +85,7 @@ diff --git a/app.h b/app.h
  
      // What the mouse did since the last frame (UI units), for the page on top.
      const std::vector<gt3r::PointerInput::Action>& pointer() const { return pointer_actions_; }
-@@ -411,7 +420,6 @@ private:
+@@ -411,7 +424,6 @@ private:
      // (app/device_test.cpp)
      bool device_test_args(const std::vector<std::string>& args);
      void device_test_setup();
@@ -82,7 +93,7 @@ diff --git a/app.h b/app.h
      void device_test_frame(double cpu_ms, double gpu_ms);
      void device_test_scale(double frame_ms, double present_ms); // (the copy's dynamic resolution, in its final passes)
      void poll_device_test();
-@@ -512,9 +520,9 @@ private:
+@@ -512,9 +524,9 @@ private:
      std::unique_ptr<gt3r::Vfs> vfs_;
      race::CourseAhead course_ahead_; // (reads vfs_, builds for gpu_: forgotten before either goes or changes)
      std::unique_ptr<db::SpecDb> db_;
@@ -93,7 +104,7 @@ diff --git a/app.h b/app.h
      std::unique_ptr<audio::AppSound> sound_; // (after audio_ and vfs_: gone before them)
      audio::YourMusic music_;                 // (its measuring reads vfs_: stopped before a disc goes)
      bool music_access_ = true;
-@@ -569,7 +577,8 @@ private:
+@@ -569,7 +581,8 @@ private:
      int device_test_w_ = 0, device_test_h_ = 0;
      int device_test_x_ = 0, device_test_y_ = 0; // (the game's window's place, with device_test_at_)
      bool device_test_at_ = false;
@@ -252,7 +263,7 @@ diff --git a/app.cpp b/app.cpp
      load_settings();
      if (mobile) video_.fullscreen = true; // (phones and tablets: the whole screen, without the system's bars)
  
-@@ -350,7 +372,7 @@ bool App::init(int argc, char** argv) {
+@@ -350,17 +372,18 @@ bool App::init(int argc, char** argv) {
      gpu.pipeline_cache = user_data_dir() + "vulkan_pipelines.cache";
      gpu.angle = video_.gpu != settings::Gpu::GlesDriver;
      // A stencil for the cars' reflections per pixel (CarVisual::Options::frame_alpha), where the setting asks for it
@@ -261,7 +272,22 @@ diff --git a/app.cpp b/app.cpp
      bool use_gpu = video_.gpu != settings::Gpu::Off;
      for (int i = 1; i < argc; ++i)
          if (std::string(argv[i]) == "--no-gpu") use_gpu = false;
-@@ -374,7 +396,7 @@ bool App::init(int argc, char** argv) {
+-#if GT3R_XR
+-    if (use_gpu) xr_start(gpu, argc, argv); // (the device for a headset when there is one: app_xr.cpp)
+-    // The game's own file browser, where the system's file window cannot be used (the engine's platform/file_window.h): first in
+-    // a headset, which shows only the game's pages (and in a scripted run with GT4R_DIALOG=browser).
++    // The game's own file browser, where the system's file window cannot be used (the engine's platform/file_window.h).
+     gt3r::platform::set_game_file_browser([this](gt3r::platform::FileWindowRequest request, gt3r::platform::FileWindowAnswer answer) {
+         push(make_file_browser_screen(std::move(request), std::move(answer)));
+     });
++#if GT3R_XR
++    if (use_gpu) xr_start(gpu, argc, argv); // (the device for a headset when there is one: app_xr.cpp)
++    // (The game's own file browser first in a headset, which shows only the game's pages, and in a scripted run with
++    // GT4R_DIALOG=browser.)
+     {
+         const char* d = SDL_getenv("GT4R_DIALOG");
+         gt3r::platform::set_game_file_browser_first(xr_ != nullptr || (d && SDL_strcmp(d, "browser") == 0));
+@@ -374,7 +397,7 @@ bool App::init(int argc, char** argv) {
          // pipeline is built.
          device_text_ = gpu_->device_text();
          load_device_result();
@@ -270,7 +296,7 @@ diff --git a/app.cpp b/app.cpp
          if (device_test) device_test_setup();
          gpu_->warm_pipelines();
          // After Skip, use shadow maps until ray tracing is ready. Scripted runs and measurements need the final picture.
-@@ -390,7 +412,7 @@ bool App::init(int argc, char** argv) {
+@@ -390,7 +413,7 @@ bool App::init(int argc, char** argv) {
          }
          SDL_SetRenderVSync(renderer_, gpu.vsync ? 1 : 0);
      }
@@ -279,7 +305,7 @@ diff --git a/app.cpp b/app.cpp
      layout_ui(false);
      reset_dynamic_scale();
      thermal_start();
-@@ -421,15 +443,15 @@ bool App::init(int argc, char** argv) {
+@@ -421,15 +444,15 @@ bool App::init(int argc, char** argv) {
      dialog_mutex_ = SDL_CreateMutex();
  
      std::string disc_path;
@@ -301,7 +327,7 @@ diff --git a/app.cpp b/app.cpp
          else if (a == "--shot" && has_value) shot_path_ = argv[++i];
          else if (a == "--screen" && has_value) start_ = argv[++i];
          else if (a == "--shot-frame" && has_value) shot_frame_ = std::atoi(argv[++i]);
-@@ -467,7 +489,7 @@ bool App::init(int argc, char** argv) {
+@@ -467,7 +490,7 @@ bool App::init(int argc, char** argv) {
                  }
              };
              add(argv[++i], 0);
@@ -310,7 +336,7 @@ diff --git a/app.cpp b/app.cpp
      }
      if (scripted_) keep_pace_in_background();
      if (recorder_) apply_sound(); // (no music in a recording)
-@@ -482,38 +504,38 @@ bool App::init(int argc, char** argv) {
+@@ -482,38 +505,38 @@ bool App::init(int argc, char** argv) {
      if (disc_path.empty()) disc_path = config_.get("game", "disc").value_or("");
      if (!disc_path.empty()) last_error_ = open_disc(disc_path);
      if (benchmark_) {
@@ -364,7 +390,7 @@ diff --git a/app.cpp b/app.cpp
          else if (start_ == "cameraeditor") { // the camera editor: a new camera, or GT4R_CAMERA_EDITOR=<id>'s
              std::vector<gt3r::race::CustomCamera> cams = gt3r::race::load_custom_cameras(config_);
              const char* id = SDL_getenv("GT4R_CAMERA_EDITOR");
-@@ -533,13 +555,9 @@ bool App::init(int argc, char** argv) {
+@@ -533,13 +556,9 @@ bool App::init(int argc, char** argv) {
          // A launch with a disc and nothing else asked for: the game from power on, the home
          // screen under it ([game] start = hub: the home screen).
          else if (start_ == "game" || (start_.empty() && config_.get("game", "start").value_or("game") != "hub")) push(make_game_screen(*this));
@@ -380,7 +406,7 @@ diff --git a/app.cpp b/app.cpp
      // GT4R_DEVICE_TEST=1 (checks): the device test starts with the game, as Settings' button starts it.
      if (const char* t = SDL_getenv("GT4R_DEVICE_TEST"); t && *t == '1') start_device_test();
      last_ticks_ = start_ticks_ = SDL_GetTicksNS();
-@@ -582,15 +600,14 @@ std::string App::open_disc(const std::string& path) {
+@@ -582,15 +601,14 @@ std::string App::open_disc(const std::string& path) {
      gt3r::ui_font::set_borrowed_font({});
      vfs_.reset();
      db_.reset(), db_tried_ = false;
@@ -399,7 +425,7 @@ diff --git a/app.cpp b/app.cpp
      vfs_->scan_mods(mods_dir(), &config_);
      apply_mod_effects(); // (compiled on a thread: the Building shaders page counts them)
      pcsx2_relister_.start(*vfs_);
-@@ -623,20 +640,11 @@ audio::AppSound* App::sound() {
+@@ -623,20 +641,11 @@ audio::AppSound* App::sound() {
  db::SpecDb* App::db() {
      if (!db_tried_ && vfs_) {
          db_tried_ = true;
@@ -422,7 +448,7 @@ diff --git a/app.cpp b/app.cpp
          } catch (const std::exception& e) {
              LOG_WARN("Car database: %s", e.what());
          }
-@@ -720,7 +728,9 @@ gt3r::PadState App::scripted_keys() {
+@@ -720,7 +729,9 @@ gt3r::PadState App::scripted_keys() {
              drive_ = {}, drive2_ = {}, ++key_;
              continue;
          }
@@ -433,7 +459,7 @@ diff --git a/app.cpp b/app.cpp
          std::string name = k.substr(0, eq);
          // ("gas2=", "steer2=" ..: the second pad's; "l2=" and "r2=" are buttons.)
          const bool second = name.size() > 2 && name.back() == '2';
-@@ -751,6 +761,13 @@ gt3r::PadState App::scripted_keys() {
+@@ -751,6 +762,13 @@ gt3r::PadState App::scripted_keys() {
          const bool second = whole.compare(0, 3, "p2:") == 0;
          const std::string k = second ? whole.substr(3) : whole;
          gt3r::PadState& to = second ? press2_ : pad;
@@ -447,7 +473,7 @@ diff --git a/app.cpp b/app.cpp
          const bool wait = k.compare(0, 4, "wait") == 0;
          if (pointer_token(k)) { // the mouse
              ++key_, key_frames_ = 0;
-@@ -851,17 +868,26 @@ SDL_AppResult App::iterate() {
+@@ -851,17 +869,26 @@ SDL_AppResult App::iterate() {
      if (disc_picker_.pending()) disc_picker_.take(chosen, last_error_);
  #endif
      if (!mod.empty() && disc_) push(make_settings_screen(*this, kModsPage, mod)); // a .zip dropped: the Mods page installs it
@@ -477,7 +503,7 @@ diff --git a/app.cpp b/app.cpp
      if (vfs_ && pcsx2_relister_.finish(*vfs_)) use_texture_packs(); // (a registered pack's pictures changed)
      music_.poll();
      // (the song a run ended on, for the next run's [music] next_race = same, and the next start's)
-@@ -870,24 +896,11 @@ SDL_AppResult App::iterate() {
+@@ -870,24 +897,11 @@ SDL_AppResult App::iterate() {
          config_.set("music", "list_position", std::to_string(music_.list_position()));
          save_config();
      }
@@ -503,7 +529,7 @@ diff --git a/app.cpp b/app.cpp
      const Uint64 input_start = SDL_GetTicksNS();
      if (touch_ui_) { // (player 1's pad from the on-screen controls, under what a script presses)
          const Screen* top = screens_.empty() ? nullptr : screens_.back().get();
-@@ -968,8 +981,7 @@ SDL_AppResult App::iterate() {
+@@ -968,8 +982,7 @@ SDL_AppResult App::iterate() {
      const Uint64 update_start = SDL_GetTicksNS();
      {
          PROFILE_SCOPE("Update", "Update");
@@ -513,7 +539,7 @@ diff --git a/app.cpp b/app.cpp
              const bool holds = (!scripted_ && !device_testing() && !benchmark_) || gt3r::ShaderWait::test_delay_ms() > 0;
              const bool held = gpu_ && shader_wait_.frame(holds && disc_, gpu_->warm_progress(), menu_, dt);
              if (!was_waiting && !held) top->update(*this, dt);
-@@ -1026,9 +1038,8 @@ SDL_AppResult App::iterate() {
+@@ -1026,9 +1039,8 @@ SDL_AppResult App::iterate() {
      back_button_ = {}; // (the page draws it again: page_header)
      if (held) shader_wait_.render(*ui_);
      else if (!screens_.empty()) screens_.back()->render(*this, *ui_);
@@ -524,7 +550,7 @@ diff --git a/app.cpp b/app.cpp
      if (touch_ui_) {
          touch_.set_safe_area(safe_area_window());
          touch_.render(*ui_);
-@@ -1069,8 +1080,8 @@ SDL_AppResult App::iterate() {
+@@ -1069,8 +1081,8 @@ SDL_AppResult App::iterate() {
          char stamp[40];
          const std::time_t t = std::time(nullptr);
          std::strftime(stamp, sizeof stamp, "%Y-%m-%d %H.%M.%S", std::localtime(&t));
@@ -535,7 +561,7 @@ diff --git a/app.cpp b/app.cpp
          save_screenshot(path);
      }
      if (gamma_frame_) gamma_pass_->end(video_.gamma); // (after the pictures: they keep the game's own colors)
-@@ -1147,7 +1158,7 @@ SDL_AppResult App::iterate() {
+@@ -1147,7 +1159,7 @@ SDL_AppResult App::iterate() {
      if (benchmark_) {
          benchmark_->note_frame(now, end_ticks_, double(end_ticks_ - now) / 1e6, double(update_end - update_start) / 1e6,
                                 double(render_end - render_start) / 1e6, present_ms, gpu_ ? gpu_->render_scale() : 0.0f);
@@ -544,7 +570,7 @@ diff --git a/app.cpp b/app.cpp
      }
      if (double(end_ticks_ - before_present) / 1e6 > 250) LOG_WARN("Frame %d: presenting took %.0f ms", frame_, double(end_ticks_ - before_present) / 1e6);
      const gt3r::hitch::Phases phases{now, input_start, update_start, update_end, render_start, before_present};
-@@ -1165,6 +1176,10 @@ bool App::screen_takes_touch(const SDL_Event& local) const {
+@@ -1165,6 +1177,10 @@ bool App::screen_takes_touch(const SDL_Event& local) const {
  }
  
  SDL_AppResult App::event(const SDL_Event& e) {
@@ -555,7 +581,7 @@ diff --git a/app.cpp b/app.cpp
      if (e.type == SDL_EVENT_QUIT) {
          if (!screens_.empty()) screens_.back()->on_quit(*this);
          return SDL_APP_SUCCESS;
-@@ -1186,10 +1201,7 @@ SDL_AppResult App::event(const SDL_Event& e) {
+@@ -1186,10 +1202,7 @@ SDL_AppResult App::event(const SDL_Event& e) {
      if (e.type == SDL_EVENT_WINDOW_FOCUS_GAINED) input_->window_focus_gained();
      if (audio_ && (e.type == SDL_EVENT_AUDIO_DEVICE_ADDED || e.type == SDL_EVENT_AUDIO_DEVICE_REMOVED)) audio_->device_event(e);
      mouse_event(e);
@@ -567,7 +593,7 @@ diff --git a/app.cpp b/app.cpp
          const std::string path = e.drop.data;
          const bool zip = path.size() > 4 && gt3r::to_lower(path.substr(path.size() - 4)) == ".zip";
          if (!zip) request_disc(path);
-@@ -1253,7 +1265,6 @@ SDL_AppResult App::event(const SDL_Event& e) {
+@@ -1253,7 +1266,6 @@ SDL_AppResult App::event(const SDL_Event& e) {
  }
  
  void App::screen_event(const SDL_Event& e) {
@@ -575,7 +601,7 @@ diff --git a/app.cpp b/app.cpp
      if (shader_wait_.active()) shader_wait_.on_event(e);
      else if (!screens_.empty()) screens_.back()->on_event(*this, e);
  }
-@@ -1297,7 +1308,7 @@ void App::shutdown() {
+@@ -1297,7 +1309,7 @@ void App::shutdown() {
      if (profile_report_on_exit_ && gt3r::global_profiler().frame_count() > 0)
          LOG_INFO("\n%s", gt3r::global_profiler().format_report().c_str());
      achievements.shutdown();
@@ -584,7 +610,7 @@ diff --git a/app.cpp b/app.cpp
      // The device test's copy ended before its result (the player closed it): a stop, not a failure.
      if (device_runner_ && !device_runner_->done()) device_runner_->stop();
      recorder_.reset(); // (the video and its sound closed)
-@@ -1339,7 +1350,7 @@ void App::draw_parting() {
+@@ -1339,7 +1351,7 @@ void App::draw_parting() {
      // Its time from the first drawing, a frame's step at most a 30th of a second (the race's first pictures may be long ones:
      // the fade is seen whole).
      const Uint64 now = SDL_GetTicksNS();
@@ -607,6 +633,27 @@ diff --git a/screen_setup.cpp b/screen_setup.cpp
          chooser_.version = "v" GT4R_VERSION;
      }
  
+@@ -31,8 +31,12 @@ public:
+     bool menu_input_any_device() const override { return true; }
+ 
+     void update(App& app, double dt) override {
++        // iOS: looked at again while the page is open, as the image is copied into the app's folder in the Files app.
++        if (App::has_app_folder() && (look_in_ -= dt) <= 0) look_in_ = 2, known_ = false;
+         if (!known_) {
+             known_ = true;
++            chooser_.discs.clear();
++            for (const std::string& p : app.folder_discs()) chooser_.discs.push_back({p, gt3r::platform::disc_file_name(p), "In the app's folder"});
+             for (const std::string& p : app.recent_discs()) {
+                 if (p.find("://") == std::string::npos && !gt3r::host_path_exists(p)) continue;
+                 const auto record = app.disc_record(p);
+@@ -53,6 +57,7 @@ public:
+ private:
+     gt3r::DiscChooser chooser_;
+     bool known_ = false;
++    double look_in_ = 0; // seconds to the next look into the app's folder
+ };
+ 
+ } // namespace
 diff --git a/device_test.cpp b/device_test.cpp
 --- a/device_test.cpp
 +++ b/device_test.cpp
@@ -928,7 +975,43 @@ diff --git a/app_settings.cpp b/app_settings.cpp
          const Uint8 which = what == "back" ? SDL_BUTTON_RIGHT : SDL_BUTTON_LEFT;
          button(true, which, num(1), num(2));
          button(false, which, num(1), num(2));
-@@ -545,17 +564,15 @@ std::string App::set_save_dir(const std::string& path, bool* has_its_own) {
+@@ -507,6 +526,35 @@ std::vector<std::string> App::recent_discs() const {
+     return list;
+ }
+ 
++bool App::has_app_folder() {
++#if defined(SDL_PLATFORM_IOS)
++    return true;
++#else
++    static const bool asked = SDL_getenv("TTR_APP_FOLDER") != nullptr;
++    return asked;
++#endif
++}
++
++std::vector<std::string> App::folder_discs() const {
++    std::vector<std::string> found;
++    if (!has_app_folder()) return found;
++    const auto plain = [](std::string_view path) { // (the picker's paths have /private in front, SDL's have not)
++        constexpr std::string_view kPrivate = "/private";
++        return path.starts_with("/private/var/") ? path.substr(kPrivate.size()) : path;
++    };
++    const std::vector<std::string> known = recent_discs();
++    std::string folder = data_dir_;
++    if (!folder.empty() && folder.back() != '/' && folder.back() != '\\') folder += '/';
++    for (const gt3r::HostDirEntry& e : gt3r::host_dir_entries(data_dir_)) {
++        const std::string name = gt3r::to_lower(e.name);
++        if (e.dir || name.starts_with(".") || !(name.ends_with(".iso") || name.ends_with(".chd"))) continue;
++        std::string path = folder + e.name;
++        if (std::none_of(known.begin(), known.end(), [&](const std::string& k) { return gt3r::platform::same_disc_path(plain(k), plain(path)); }))
++            found.push_back(std::move(path));
++    }
++    return found;
++}
++
+ std::optional<gt3r::platform::DiscRecord> App::disc_record(const std::string& path) const { return gt3r::platform::load_disc_record(config_, path); }
+ 
+ void App::forget_disc(const std::string& path) {
+@@ -545,17 +593,15 @@ std::string App::set_save_dir(const std::string& path, bool* has_its_own) {
          host::remove(probe);
      }
      if (has_its_own) *has_its_own = host::exists(target + "memorycard") || host::exists(target + "games") || host::exists(target + "spec-ii/memorycard") ||
@@ -5772,3 +5855,40 @@ diff --git a/lobby_side.cpp b/lobby_side.cpp
          // (a picture with nothing on it is none: the American disc's BMW logo)
          if (img && std::none_of(img->rgba.begin(), img->rgba.end(), [](u32 pixel) { return pixel >> 24; })) img.reset();
          if (img && img->width && img->height)
+diff --git a/screen_file_browser.cpp b/screen_file_browser.cpp
+--- a/screen_file_browser.cpp
++++ b/screen_file_browser.cpp
+@@ -1,6 +1,7 @@
+ // The game's own file browser (the engine's platform/file_window.h): the folders and files on this computer, on a page of the
+ // game, for a file to open, a folder, or a place to save a file. A VR headset shows only the game's pages, so there it takes the
+-// place of the system's file window; elsewhere it opens when the system's file window cannot.
++// place of the system's file window; elsewhere it opens when the system's file window cannot, and on iOS in a copy
++// signed under another identifier (platform/ios_files.h).
+ 
+ #include "gt4r/app/app.h"
+ #include "gt4r/app/page.h"
+@@ -30,6 +31,12 @@ public:
+     bool menu_input_any_device() const override { return true; }
+ 
+     bool landscape_ui() const override { return true; }
++
++    // iOS: back from the Files app, with what was copied in.
++    void on_event(App&, const SDL_Event& e) override {
++        if (App::has_app_folder() && (e.type == SDL_EVENT_WINDOW_FOCUS_GAINED || e.type == SDL_EVENT_DID_ENTER_FOREGROUND)) next_ = dir_;
++    }
++
+     void update(App& app, double) override {
+         build(app);
+         if (app.menu().pressed(PadButton::Circle) || app.menu().pressed(PadButton::Triangle)) {
+@@ -85,6 +92,11 @@ private:
+         namespace fw = gt3r::platform;
+         App* a = &app;
+         rows_.rows.clear();
++        if (App::has_app_folder()) { // (the system's picker gives this copy of the app no files)
++            rows_.info("Copy your file into the app's folder in the Files app, then choose it here:", "");
++            rows_.info("On My iPhone / iPad > Tourist Trophy R-Spec", "");
++            if (files_.empty() && request_.kind == Request::Kind::OpenFile) rows_.info("No file of this kind here yet", "");
++        }
+         if (request_.kind == Request::Kind::OpenFolder) rows_.action("Choose this folder", "", "", [this, a] { close(*a, dir_); });
+         if (request_.kind == Request::Kind::SaveFile) {
+             const std::string path = fw::browse_child(dir_, request_.name, false);

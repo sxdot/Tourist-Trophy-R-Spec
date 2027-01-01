@@ -112,6 +112,21 @@ diff --git a/launcher.cpp b/launcher.cpp
          x += suffix + 12;
          if (quit) {
              right -= 62;
+@@ -371,7 +371,13 @@ void DiscChooser::render(Ui& ui) {
+         top += 42;
+         const std::string help = ui.touch() ? "Choose an ISO or CHD from your own disc." :
+                                                "Open an ISO or CHD from your own disc, or drop the file here.";
+-        for (const auto& line : Ui::wrap(help + " Keep the file available while you play.", room * Ui::kBodyEm / 16)) {
++#if defined(SDL_PLATFORM_IOS)
++        const std::string more = " If Files does not let you choose it, copy it into the Tourist Trophy R-Spec folder "
++                                 "under On My iPhone / iPad. It is then listed here.";
++#else
++        const std::string more = " Keep the file available while you play.";
++#endif
++        for (const auto& line : Ui::wrap(help + more, room * Ui::kBodyEm / 16)) {
+             ui.label({left, top, room, 20}, line, 16, p.text);
+             top += 20;
+         }
 diff --git a/online_lobby.h b/online_lobby.h
 --- a/online_lobby.h
 +++ b/online_lobby.h

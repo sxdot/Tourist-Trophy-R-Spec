@@ -1,0 +1,249 @@
+diff --git a/file_window.cpp b/file_window.cpp
+--- a/file_window.cpp
++++ b/file_window.cpp
+@@ -2,6 +2,7 @@
+ 
+ #include "base/config.h"
+ #include "base/file.h"
++#include "platform/ios_files.h"
+ 
+ #if defined(SDL_PLATFORM_ANDROID)
+ #include "base/log.h"
+@@ -62,9 +63,9 @@ void AndroidDiscPicker::take(std::string& path, std::string& error) {
+ 
+ namespace {
+ 
+-// The game's browser is a desktop's: Android (the Quest too) and iOS keep their own pickers, whose answers may be content
+-// URIs and bookmarked files the browser cannot list, and they answer every request.
+-#if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS)
++// The game's browser is a desktop's: Android (the Quest too) keeps its own pickers, whose answers may be content URIs the browser
++// cannot list, and they answer every request. iOS has its own too, but for apps it gives no files (document_picker_refused).
++#if defined(SDL_PLATFORM_ANDROID)
+ constexpr bool kGameBrowser = false;
+ #else
+ constexpr bool kGameBrowser = true;
+@@ -124,6 +125,9 @@ void set_game_file_browser_first(bool first) { g_first = first; }
+ bool game_file_browser_first() {
+     if (!kGameBrowser) return false;
+     if (g_first) return true;
++#if defined(SDL_PLATFORM_IOS)
++    return document_picker_refused();
++#endif
+     const char* d = SDL_getenv("GT3R_DIALOG");
+     return d && SDL_strcmp(d, "browser") == 0;
+ }
+@@ -199,6 +203,10 @@ std::vector<BrowsePlace> browse_places() {
+         if (dir.empty() || std::any_of(out.begin(), out.end(), [&dir](const BrowsePlace& p) { return p.dir == dir; })) return;
+         out.push_back({std::move(name), dir});
+     };
++#if defined(SDL_PLATFORM_IOS)
++    add("The app's folder", user_folder(SDL_FOLDER_DOCUMENTS)); // (no other can be read)
++    return out;
++#endif
+     add("Home", user_folder(SDL_FOLDER_HOME));
+     add("Downloads", user_folder(SDL_FOLDER_DOWNLOADS));
+     add("Documents", user_folder(SDL_FOLDER_DOCUMENTS));
+@@ -232,6 +240,9 @@ std::string browse_start_folder(const std::string& start) {
+         const size_t cut = start.find_last_of("/\\");
+         if (cut != std::string::npos && host_is_directory(start.substr(0, cut + 1))) return start.substr(0, cut + 1);
+     }
++#if defined(SDL_PLATFORM_IOS)
++    if (std::string d = user_folder(SDL_FOLDER_DOCUMENTS); !d.empty()) return d;
++#endif
+     if (std::string d = user_folder(SDL_FOLDER_DOWNLOADS); !d.empty()) return d;
+     if (std::string h = user_folder(SDL_FOLDER_HOME); !h.empty()) return h;
+ #if defined(_WIN32)
+@@ -242,6 +253,9 @@ std::string browse_start_folder(const std::string& start) {
+ }
+ 
+ std::string browse_parent(const std::string& dir) {
++#if defined(SDL_PLATFORM_IOS)
++    if (with_sep(dir) == user_folder(SDL_FOLDER_DOCUMENTS)) return {}; // (the app's folder: nothing of the player's above it)
++#endif
+     std::string d = dir;
+     while (d.size() > 1 && is_sep(d.back())) d.pop_back();
+     if (d.empty() || (d.size() == 1 && is_sep(d[0]))) return {};        // "/"
+diff --git a/file_window.h b/file_window.h
+--- a/file_window.h
++++ b/file_window.h
+@@ -2,8 +2,9 @@
+ // The file and folder windows on the desktop: SDL's (the desktop's own file window), or the game's own browser, a page of the
+ // game that the app registers. The game's browser takes over where the desktop's window cannot be used: in a VR headset, which
+ // shows only the game's pages, and on a desktop whose file window cannot open (SDL answers with an error: no desktop portal and
+-// no zenity), where it opens in the failed window's place. Desktops only: on Android (phones and the Meta Quest) and iOS
+-// show_file_window is SDL's window alone, as it always was, whatever the settings below.
++// no zenity), where it opens in the failed window's place. On Android (phones and the Meta Quest)
++// show_file_window is SDL's window alone, whatever the settings below. On iOS the game's browser, in the app's own folder, is for
++// apps the system's picker gives no files (platform/ios_files.h document_picker_refused).
+ 
+ #include <SDL3/SDL_dialog.h>
+ 
+diff --git a/ios_files.cpp b/ios_files.cpp
+--- a/ios_files.cpp
++++ b/ios_files.cpp
+@@ -1,10 +1,12 @@
+ #include "platform/ios_files.h"
+ 
++#include "base/log.h"
+ #include "platform/recent_discs.h"
+ 
+ #include <SDL3/SDL.h>
+ 
+ #if defined(SDL_PLATFORM_IOS)
++#include <dlfcn.h>
+ #include <objc/message.h>
+ #include <objc/runtime.h>
+ #endif
+@@ -97,6 +99,28 @@ std::string restored_path(const std::string& saved, const std::string& data_dir)
+     return rebase_app_container_path(saved, data_dir);
+ }
+ 
++// The app's identifier as it was signed (the application-identifier entitlement without its team; "*" for a wildcard
++// certificate's), or "" when it cannot be read. The functions are in every iOS, but not in its SDK's headers.
++std::string signed_app_id() {
++    using Create = void* (*)(const void*);
++    using Copy = id (*)(void*, id, void**);
++    const auto create = reinterpret_cast<Create>(dlsym(RTLD_DEFAULT, "SecTaskCreateFromSelf"));
++    const auto copy = reinterpret_cast<Copy>(dlsym(RTLD_DEFAULT, "SecTaskCopyValueForEntitlement"));
++    void* task = create && copy ? create(nullptr) : nullptr;
++    if (!task) return "";
++    id value = copy(task, ns_string("application-identifier"), nullptr);
++    call(static_cast<id>(task), "release");
++    if (!value) return "";
++    const bool text = reinterpret_cast<BOOL (*)(id, SEL, id)>(objc_msgSend)(value, sel_registerName("isKindOfClass:"), cls("NSString"));
++    const std::string full = text ? utf8(value) : "";
++    call(value, "release");
++    const size_t dot = full.find('.');
++    return dot == std::string::npos ? "" : full.substr(dot + 1);
++}
++
++// Whether a picker gave a file, or was closed without one, in this run.
++bool g_gave_file = false, g_closed_without_file = false;
++
+ // The picker on screen (one at a time) and who gets its answer. The delegate lives for the whole
+ // run: the picker only holds it weakly.
+ std::function<void(std::string)> g_done;
+@@ -113,8 +137,10 @@ void did_pick(id, SEL, id, id urls) {
+     std::string path;
+     if (id url = urls ? send(urls, "firstObject") : nullptr) {
+         // Readable only from here on, for the rest of the run (as in resume_bookmark).
+-        ask(url, "startAccessingSecurityScopedResource");
++        if (!ask(url, "startAccessingSecurityScopedResource")) LOG_INFO("File picker: no access of its own to the file");
+         path = utf8(send(url, "path"));
++        LOG_INFO("File picker: chose %s", path.c_str());
++        g_gave_file = true;
+         // The app's own folder needs no bookmark (rebase_app_container_path finds it again);
+         // every other place does, other apps' folders too (a browser's downloads).
+         const char* own = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS);
+@@ -122,7 +148,11 @@ void did_pick(id, SEL, id, id urls) {
+     }
+     picked(std::move(path));
+ }
+-void was_cancelled(id, SEL, id) { picked(""); }
++void was_cancelled(id, SEL, id) {
++    LOG_INFO("File picker: closed without a file");
++    g_closed_without_file = true;
++    picked("");
++}
+ 
+ id picker_delegate() {
+     static id delegate = [] {
+@@ -137,9 +167,15 @@ id picker_delegate() {
+ }
+ 
+ // The file types for the picker: one per extension in the filters' patterns ("iso;bin"), any
+-// file for "*".
++// file for "*" (then nothing else: an extension's type depends on the other apps installed).
+ id content_types(const SDL_DialogFileFilter* filters, int count) {
+     id types = send(cls("NSMutableArray"), "array");
++    for (int i = 0; i < count; ++i) {
++        if (!filters[i].pattern || std::string(filters[i].pattern) != "*") continue;
++        for (const char* any : {"public.item", "public.data"})
++            if (id type = send(cls("UTType"), "typeWithIdentifier:", ns_string(any))) call(types, "addObject:", type);
++        return types;
++    }
+     for (int i = 0; i < count; ++i) {
+         for (std::string_view part : split(filters[i].pattern ? filters[i].pattern : "", ';')) {
+             if (part.empty()) continue;
+@@ -154,7 +190,7 @@ id content_types(const SDL_DialogFileFilter* filters, int count) {
+ 
+ // The picker over `window`, for one item of `types`.
+ bool present_picker(SDL_Window* window, id types, std::function<void(std::string path)> done) {
+-    if (g_picking || !window) return false;
++    if (g_picking || !window || document_picker_refused()) return false;
+     id ui_window = static_cast<id>(SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER, nullptr));
+     id vc = ui_window ? send(ui_window, "rootViewController") : nullptr;
+     while (vc && send(vc, "presentedViewController")) vc = send(vc, "presentedViewController");
+@@ -176,6 +212,24 @@ bool present_picker(SDL_Window* window, id types, std::function<void(std::string
+ } // namespace
+ #endif
+ 
++bool document_picker_refused() {
++#if defined(SDL_PLATFORM_IOS)
++    static const std::string named = utf8(send(send(cls("NSBundle"), "mainBundle"), "bundleIdentifier"));
++    static const std::string signed_id = signed_app_id();
++    static const bool differs = [] {
++        const bool d = !signed_id.empty() && signed_id != named;
++        LOG_INFO("File picker: app %s, signed as %s%s", named.c_str(), signed_id.empty() ? "(not known)" : signed_id.c_str(),
++                 !d ? "" : signed_id.find('*') != std::string::npos ? ": the game's own file browser follows if it gives no file"
++                                                                    : ": the game's own file browser is used");
++        return d;
++    }();
++    if (!differs) return false;
++    return signed_id.find('*') == std::string::npos || (g_closed_without_file && !g_gave_file);
++#else
++    return false;
++#endif
++}
++
+ bool show_document_picker(SDL_Window* window, const SDL_DialogFileFilter* filters, int count,
+                           std::function<void(std::string path)> done) {
+ #if defined(SDL_PLATFORM_IOS)
+diff --git a/ios_files.h b/ios_files.h
+--- a/ios_files.h
++++ b/ios_files.h
+@@ -19,10 +19,16 @@ struct SDL_Window;
+ 
+ namespace gt3r::platform {
+ 
++// iOS: the system's picker gives this app no files (they are greyed out, or a tap does nothing): a sideloading tool signed the
++// app under another identifier than its Info.plist names (KSign takes the certificate's). The pickers below then answer false,
++// and the game's own file browser shows the app's folder, which the player fills in the Files app (platform/file_window.h). With
++// a wildcard certificate ("*") only once a picker was closed without a file and none gave one. Elsewhere false.
++bool document_picker_refused();
++
+ // iOS: the system's document picker over `window`, opening one file in place. `filters` as for
+ // SDL_ShowOpenFileDialog ("*" = any file). `done` gets the file's path, already readable, or ""
+ // when cancelled, on the main thread. False (and `done` never called) without a UIKit window,
+-// and elsewhere: SDL has no file dialog on iOS.
++// where the picker is refused, and elsewhere: SDL has no file dialog on iOS.
+ bool show_document_picker(SDL_Window* window, const SDL_DialogFileFilter* filters, int count,
+                           std::function<void(std::string path)> done);
+ // iOS: the same for one folder (the music folder, read where it is).
+diff --git a/music_folder.cpp b/music_folder.cpp
+--- a/music_folder.cpp
++++ b/music_folder.cpp
+@@ -75,13 +75,17 @@ bool start_folder_pick(SDL_Window* window, const std::string& start, FolderUse u
+             : with_activity_method("pickMusicFolder", "()Z",
+                                    [](JNIEnv* env, jobject act, jmethodID m) { return bool(env->CallBooleanMethod(act, m)); });
+     if (!shown) return false;
+-#elif defined(SDL_PLATFORM_IOS)
+-    (void)start, (void)use;
+-    if (!show_folder_picker(window, [pick](std::string path) {
+-            answer(pick, path.empty() ? FolderAnswer{} : FolderAnswer{FolderAnswer::Picked, std::move(path)});
+-        }))
+-        return false;
+ #else
++#if defined(SDL_PLATFORM_IOS)
++    if (!document_picker_refused()) {
++        if (!show_folder_picker(window, [pick](std::string path) {
++                answer(pick, path.empty() ? FolderAnswer{} : FolderAnswer{FolderAnswer::Picked, std::move(path)});
++            }))
++            return false;
++        g_pick = std::move(pick);
++        return true;
++    }
++#endif
+     (void)use;
+     FileWindowRequest request;
+     request.kind = FileWindowRequest::Kind::OpenFolder, request.start = start;
