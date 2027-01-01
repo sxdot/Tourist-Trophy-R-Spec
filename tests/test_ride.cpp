@@ -14,6 +14,7 @@
 #include "gt4r/race/animated_models.h"
 #include "gt4r/race/race_flow.h"
 #include "tt/gt4_disc.h"
+#include "tt/mod_bike.h"
 #include "vfs/vfs.h"
 #include "tt/race_session.h"
 #include "tt/race_result.h"
@@ -44,6 +45,8 @@ using tt::require;
 using tt::race::Session;
 using tt::race::Rules;
 using std::string;
+// The engine's car lists ask the mod bikes. Taking the address here puts them in the link before the engine.
+[[maybe_unused]] bool (*volatile mod_bikes_linked)(db::SpecDb&,const string&)=&tt::mods::challenge;
 void check(bool ok,const string& msg) {if(!ok) throw FormatError(msg);}
 struct Circuit {
     Bytes data,ad;
