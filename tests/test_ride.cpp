@@ -15,6 +15,7 @@
 #include "gt4r/race/race_flow.h"
 #include "tt/gt4_disc.h"
 #include "tt/mod_bike.h"
+#include "tt/mod_course.h"
 #include "vfs/vfs.h"
 #include "tt/race_session.h"
 #include "tt/race_result.h"
@@ -131,12 +132,10 @@ int gt4_starts(gt3r::Volume& volume,db::SpecDb& own,const std::vector<db::CarEnt
     check(tt::gt4::problem().empty(),tt::gt4::problem());
     const gt3r::Vfs files(&volume);
     std::vector<string> names;
+    db::SpecDb menus([&](const string& path){return files.read(path);},[&](const string& dir){return files.list_dir(dir);},
+                     db::names_language(tt::release_for_volume(volume).language));
     if(only!="all")names.push_back(only);
-    else {
-        db::SpecDb db([&](const string& path){return files.read(path);},[&](const string& dir){return files.list_dir(dir);},
-                      db::names_language(tt::release_for_volume(volume).language));
-        for(const auto& c:db.mod_courses())names.push_back(c.label);
-    }
+    else for(const auto& c:menus.mod_courses())names.push_back(c.label);
     int bad=0;
     for(const auto& name:names)try {
         const auto read=[&](const string& path) {
@@ -147,8 +146,27 @@ int gt4_starts(gt3r::Volume& volume,db::SpecDb& own,const std::vector<db::CarEnt
         Bytes lines;
         if(const char* dir=std::getenv("TTR_LINES");dir && std::filesystem::exists(string(dir)+"/"+name+".ad")) {
             lines=gt3r::read_host_file(string(dir)+"/"+name+".ad").value();
-        } else lines=read("crs/"+name+".ad");
+        } else {
+            const auto theirs=read("crs/"+name+".ad");
+            const float length=Circuit(read("crs/"+name),theirs).runway.length;
+            lines=tt::mods::rider_lines(menus,name,length,theirs);
+        }
         Circuit track(read("crs/"+name),std::move(lines));
+        // Gymkhana and the drag strip: nobody to race, a standing start and no line to reach.
+        if(tt::mods::solo_course(menus,name)) {
+            Rules alone;
+            alone.trial=true;
+            Session game(track.runway,track.section,track.ad,alone);
+            equip(game,volume,own,bikes.front());
+            game.seats({seated(volume,bikes.front().model)},fall::recovery_clip(require(volume,"pit/getupTEST")));
+            game.begin();
+            const float from=game.entries[0].station;
+            for(int i=0;i<600;++i)game.tick({}),sane(game);
+            const bool ok=game.rules.standing && !game.entries[0].falls && std::abs(game.entries[0].station-from)<2;
+            bad+=!ok;
+            std::cout<<(ok?"ok   ":"BAD  ")<<name<<" alone from "<<int(from)<<" to "<<int(game.entries[0].station)<<" falls "<<game.entries[0].falls<<std::endl;
+            continue;
+        }
         Rules rules;
         rules.laps=std::max(1,laps);
         Session game(track.runway,track.section,track.ad,rules);

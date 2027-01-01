@@ -1,4 +1,5 @@
 #include "game/ghost.h"
+#include "tt/mod_course.h"
 #include "tt/tuning.h"
 #include "tt/bike_cues.h"
 
@@ -9,7 +10,7 @@ Ghost::Ghost(App& app,const Catalog& db,const CourseScene& scene,std::shared_ptr
     if(!log->has_lap() || (!p.timed() && p.mode!=Mode::License) || !p.grid.empty())throw FormatError("Not a solo lap");
     auto& vfs=*app.vfs();
     ride=std::make_unique<Session>(scene.road(),scene.section(course::kSlotRunway),
-        required(vfs,"crs/"+p.track+".ad"),p.rules(db.events));
+        tt::mods::rider_lines(*app.db(),p.track,scene.road().length,required(vfs,"crs/"+p.track+".ad")),p.rules(db.events));
     ride->rules.playback=live.rules.playback;
     ride->obstacles(scene.gadgets());
     const auto& bike=db.bikes.at(db.bike(p.model));

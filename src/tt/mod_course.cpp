@@ -5,6 +5,7 @@
 #include "formats/course/course_recipe.h"
 #include "formats/gs_memory.h"
 #include "formats/png_reader.h"
+#include "gt4r/formats/course/ai_line.h"
 #include "gt4r/formats/course/course_file.h"
 #include "gt4r/formats/course/runway.h"
 #include "gt4r/formats/db/specdb.h"
@@ -50,7 +51,7 @@ std::optional<Info> info(db::SpecDb& db, const std::string& label) {
     i.name = c->name;
     const auto* labels = db.labels("COURSE");
     if (const auto* table = db.table("COURSE"))
-        if (const ByteSpan row = table->row(c->id); row.size() > 0x11) i.riders = row[0x11];
+        if (const ByteSpan row = table->row(c->id); row.size() > 0x12) i.riders = row[0x12] ? 1 : row[0x11];
     if (c->file.empty()) {
         i.gt4 = true;
         i.description = "From your Gran Turismo 4 disc.";
@@ -383,6 +384,43 @@ std::string page_of(script::Vm& vm, const std::shared_ptr<Module>& courses, cons
 } // namespace
 
 bool mod_course(db::SpecDb& db, const std::string& label) { return row_of(db, label) != nullptr; }
+
+bool solo_course(db::SpecDb& db, const std::string& label) {
+    const auto c = info(db, label);
+    return c && c->riders < 2;
+}
+
+Bytes rider_lines(db::SpecDb& db, const std::string& label, float length, Bytes file) {
+    const auto* c = row_of(db, label);
+    const auto* table = c ? db.table("COURSE") : nullptr;
+    if (!table || !course::AiData::looks_like(file)) return file;
+    const ByteSpan row = table->row(c->id);
+    const bool loose = row.size() > 0x10 && row[0x10] >= 2;
+    const bool no_lap = row.size() > 0x12 && row[0x12];
+    // The bytes of a driver set (AiData::Set). GT4 leaves the ones only TT reads at zero.
+    enum { Braking, Corner, FreeDistance = 0x19, FreeSpeed = 0x1a, AlongLine = 0x1e, Distance = 0x23, Spacing = 0x25, Look = 0x27, SetSize = 0x2a };
+    for (size_t slot = 2; slot < 6; ++slot) {
+        const size_t at = gt3r::rd32(file, 4 * slot);
+        if (!at || at > file.size() || file.size() - at < SetSize) continue;
+        u8* set = file.data() + at;
+        if (set[AlongLine] || set[Look]) return file;
+    }
+    for (size_t slot = 2; slot < 6; ++slot) {
+        const size_t at = gt3r::rd32(file, 4 * slot);
+        if (!at || at > file.size() || file.size() - at < SetSize) continue;
+        u8* set = file.data() + at;
+        set[AlongLine] = 1;
+        set[Distance] = 10; // tens of meters
+        set[Spacing] = u8(std::clamp(length / 30, 10.f, 80.f));
+        // The defaults of TT's own settings, which a file with any of the above replaces.
+        set[Look] = 10, set[Look + 1] = 20, set[Look + 2] = 60;
+        set[0x15] = 230, set[0x17] = 160;
+        set[Corner] = std::min<u8>(set[Corner], loose ? 50 : 80);
+        if (loose) set[Braking] = std::min<u8>(set[Braking], 70);
+        if (no_lap) set[FreeDistance] = set[FreeSpeed] = 0; // from a standstill: there is no line to roll up to
+    }
+    return file;
+}
 
 std::optional<Image> course_picture(db::SpecDb& db, const Reader& read, std::string_view path) {
     const auto art = art_of(path);

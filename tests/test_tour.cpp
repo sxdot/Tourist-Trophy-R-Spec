@@ -1304,7 +1304,8 @@ void gt4_disc(gt3r::Volume& v,const string& iso) {
         check(files.exists("crs/"+c.label) && files.source_of("crs/"+c.label).empty(),c.label+" on the GT4 disc");
         ++n;
     }
-    check(n>50 && db.mod_course("sarthe") && db.mod_course("r_autumn"),"GT4's courses");
+    check(n>=40 && db.mod_course("sarthe") && db.mod_course("r_autumn"),"GT4's courses: "+std::to_string(n));
+    for(auto label:{"grandcanyon","icerace","r_yosemite_dirt","testcourse_100m"})check(!db.mod_course(label),string(label)+" is no road course");
     const auto& format=gt4r::net::gt4_course_format();
     const auto one=gt3r::game::build_course_package(files,format,"sarthe");
     check(one.blob.size()<400 && one.blob==gt3r::game::build_course_package(files,format,"sarthe").blob,"Only a check of a GT4 course is sent");

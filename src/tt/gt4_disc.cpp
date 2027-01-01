@@ -146,9 +146,14 @@ std::vector<std::string> courses() {
     std::vector<std::string> out;
     const auto d = disc();
     if (!d) return out;
-    for (const auto& [label, id] : d->labels->entries)
-        if (!label.starts_with("ss_") && !d->rows->row(id).empty() && d->volume->find("crs/" + label) && d->volume->find("crs/" + label + ".ad"))
+    for (const auto& [label, id] : d->labels->entries) {
+        const ByteSpan row = d->rows->row(id);
+        // No dirt or snow (+0x10: 2 and 3): these are road bikes. A mod may still bring one.
+        if (row.size() > 0x10 && row[0x10] >= 2) continue;
+        // (testcourse_100m and its like are the Test Course again, for GT4's machine tests)
+        if (!label.starts_with("ss_") && !label.starts_with("testcourse_") && !row.empty() && d->volume->find("crs/" + label) && d->volume->find("crs/" + label + ".ad"))
             out.push_back(label);
+    }
     return out;
 }
 

@@ -31,7 +31,8 @@ std::string problem();
 // A course's row of GT4's COURSE table, laid out as TT's. Empty: not on the disc, or no disc.
 gt4r::Bytes course_row(const std::string& label);
 // The courses it has that can be ridden: a road, drivers' lines and a row, without the
-// photo locations (ss_). TT's own version of a course is not taken out here.
+// photo locations (ss_), the rally stages on dirt and snow, and the second copies of the
+// Test Course (testcourse_). TT's own version of a course is not taken out here.
 std::vector<std::string> courses();
 // The course a reverse or a 24-hour one is a version of, else itself.
 std::string plain(const std::string& label);

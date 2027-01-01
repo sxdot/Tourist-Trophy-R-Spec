@@ -61,8 +61,16 @@ To add the disc, open **Settings > Disc & saves > Gran Turismo 4 disc** and choo
 it is: nothing is copied. Gran Turismo 4 Prologue doesn't work.
 
 With the disc added, GT4's tracks that Tourist Trophy lacks are also in the course lists themselves, without any mod:
-Circuit de la Sarthe, the rally stages, the ice and snow tracks, the reverse layouts and the rest. Only the photo
-locations are left out. Tracks that both games have stay Tourist Trophy's.
+Circuit de la Sarthe, both Paris circuits, the reverse layouts and the rest. The dirt and snow tracks and the photo
+locations are left out. Tracks that both games have stay Tourist Trophy's. The Gymkhana areas and the Las Vegas drag
+strip have no lap to race, so they are ridden alone from a standing start.
+
+### CPU riders
+
+GT4's driver files are made for cars: the field starts 400 m before the line, bunched up, and corners at a car's
+speed. A file without Tourist Trophy's own settings gets a start 100 m out with more room between the bikes, and
+at most 80% of the corner speed (50% on dirt and snow). The file in the mod isn't changed. One with Tourist Trophy's
+settings, such as byte `0x1e` of a driver set at 1, is used as it is.
 
 Online, GT4's data is never sent. Each player's own disc gives it, and the lobby checks that everyone has the same
 road. Players with different releases of GT4 may be told that their roads differ.

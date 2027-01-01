@@ -709,7 +709,8 @@ class Race final:public TrackScreen {
         size_t kept=0;
         list.clear();
         paint.clear();
-        race=std::make_unique<Session>(scene->road(),scene->section(course::kSlotRunway),required(vfs,base+".ad"),rules);
+        race=std::make_unique<Session>(scene->road(),scene->section(course::kSlotRunway),
+            tt::mods::rider_lines(*app.db(),offer.track,scene->road().length,required(vfs,base+".ad")),rules);
         race->obstacles(scene->gadgets());
         scene->set_gadget_bodies(&race->bodies);
         light=track_lighting(*scene);
@@ -1772,6 +1773,17 @@ public:
                 offer.game=devices->state();
                 offer.settings=menu::settings_of(*offer.game);
             } else race_options(offer,*devices->state());
+        }
+        // The disc's menus leave these out of the races. A direct start or an event of the player's own may not.
+        if(!offer.replay && !restoring && !offer.online && offer.event.empty() && (offer.mode==Mode::Single || offer.mode==Mode::Duel) &&
+           tt::mods::solo_course(*app.db(),offer.track)) {
+            offer.mode=Mode::TimeTrial;
+            offer.opponents=0;
+            offer.grid.clear();
+            offer.places.clear();
+            offer.paints.fill(0);
+            offer.behavior.reset();
+            offer.standing=false;
         }
         start(app);
         if(app.device_testing()) {
