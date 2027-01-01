@@ -7,6 +7,8 @@
 #include <optional>
 #include "race/sun_disc.h"
 #include "race/sun_glare.h"
+#include "race/weather.h"
+#include "render/video_settings.h"
 
 namespace gt4r { class App; }
 namespace tt::race { class Session; }
@@ -37,9 +39,31 @@ class TrackView {
     std::vector<render::CinemaLight> lights;
     gt3r::race::CarLampSet attached;
     bool world_ready=false;
+    // A mod course's [weather], as in GT4 R-Spec: drawn and heard, never felt by the bikes.
+    // `steps` is its clock, `heard` how far its thunder has been played.
+    gt4r::App& app;
+    gt3r::course::CourseWeather weather;
+    gt3r::render::WeatherEffects weather_level=gt3r::render::WeatherEffects::Off;
+    gt3r::race::LightningSchedule lightning;
+    gt3r::race::Rain drops;
+    gt3r::race::WeatherSound weather_sound;
+    struct Eye {
+        render::Vec3 at,velocity;
+        int step=-1;
+    };
+    std::array<Eye,2> eyes;
+    int steps=0;
+    double heard=0;
+    double seconds()const{return steps/60.;}
+    float flash(){return weather.lightning?lightning.flash(seconds()):0.f;}
     void beams(const BikeVisual&,bool hidden,bool night,bool rays);
 public:
     TrackView(gt4r::App&,CourseScene&,const std::string&);
+    ~TrackView();
+    void rain(Items&,int player,const ViewPose&,float aspect,float pixels);
+    // Darkness and lightning over the whole picture, under any glare.
+    void shade(render::DrawOptions&,SDL_FRect);
+    void hear(bool on);
     void reset(float countdown);
     void advance(float seconds);
     void upload(const tt::race::Session& session);

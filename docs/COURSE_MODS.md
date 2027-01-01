@@ -71,6 +71,12 @@ base = sarthe
 Online, GT4's data is never sent. Each player's own disc gives it, and the lobby checks that everyone has the same
 road. Players with different releases of GT4 may be told that their roads differ.
 
+### Weather
+
+`[weather]` works as in GT4 R-Spec: `rain`, `lightning` and `darkness`, with the sounds of rain and thunder.
+**Settings > Display > Weather effects** reduces it or turns it off. The rain is only seen and heard. Grip comes from
+the road itself. One thing isn't drawn yet: the mirror-like wet road of GT4's `tsukuba_wet`.
+
 ## Large grids
 
 The R-Spec menu's races and the online lobby can put 32 riders on any course. A course has as many painted

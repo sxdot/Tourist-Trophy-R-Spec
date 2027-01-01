@@ -1,6 +1,8 @@
 #include "game/track_view.h"
 #include "tt/race_session.h"
 #include "gt4r/app/app.h"
+#include "base/log.h"
+#include "platform/render_scale.h"
 #include "gt4r/race/picture_scale.h"
 #include <algorithm>
 #include <cmath>
@@ -9,7 +11,7 @@ namespace tt::game {
 using render::Vec3;
 using gt3r::race::SceneryFade;
 
-TrackView::TrackView(gt4r::App& app,CourseScene& scene,const std::string& name):course(scene) {
+TrackView::TrackView(gt4r::App& app,CourseScene& scene,const std::string& name):course(scene),app(app) {
     using namespace gt4r::course;
     const auto env=course.section(kSlotEnv),flare=course.section(kSlotFlareShape);
     night_flag=env.size()>=0x14 && (gt3r::rd32(env,0x10)&0x8000);
@@ -20,17 +22,76 @@ TrackView::TrackView(gt4r::App& app,CourseScene& scene,const std::string& name):
     lamps.load(app.renderer(),&gpu,course.section(kSlotEffects),env,course.section(kSlotWorldVis),flare);
     bikes.load(app.renderer(),&gpu,env,flare);
     boards.load(gpu,course.section(kSlotBillboards),name);
+    if(app.db())weather=app.db()->course_weather(name);
+    weather_level=gt3r::render::weather_effects_level(app.video().weather_effects,gt3r::platform::is_mobile());
+    if(weather_level==gt3r::render::WeatherEffects::Off)weather={};
+    if(!weather.any())return;
+    wet|=weather.rain>0;
+    lightning=gt3r::race::LightningSchedule(gt3r::race::weather_seed(name));
+    if(weather.rain>0)
+        drops.load(gpu,weather_level==gt3r::render::WeatherEffects::Full?gt3r::race::Rain::kFull:gt3r::race::Rain::kReduced);
+    if(app.sound())weather_sound.load(weather);
+    LOG_INFO("TT weather: rain %.2f, lightning %d, darkness %.2f",double(weather.rain),int(weather.lightning),double(weather.darkness));
+}
+
+TrackView::~TrackView() {
+    if(weather_sound.loaded())weather_sound.stop(app.audio().voices());
+}
+
+// The streaks slant against the camera's own movement. A cut or a jump has none.
+void TrackView::rain(Items& items,int player,const ViewPose& pose,float aspect,float pixels) {
+    if(!drops.loaded())return;
+    auto& e=eyes[player];
+    if(e.step!=steps) {
+        const auto moved=pose.eye-e.at;
+        const int n=steps-e.step;
+        const bool fresh=e.step>=0 && n>0 && n<=4 && render::length(moved)<5.f*float(n);
+        e.velocity=fresh?e.velocity*.7f+moved*(.3f*60/float(n)):Vec3{};
+        e.at=pose.eye;
+        e.step=steps;
+    }
+    gt3r::race::Rain::View v;
+    const auto axis=[&](int row){return Vec3{pose.view.at(row,0),pose.view.at(row,1),pose.view.at(row,2)};};
+    v.eye=pose.eye;v.velocity=e.velocity;
+    v.right=axis(0);v.forward=axis(2)*-1.f;
+    v.proj_x=1/(std::tan(pose.fovy(aspect)*.5f)*std::max(aspect,1e-3f));
+    v.pixels_across=std::max(1.f,pixels);
+    drops.add_items(items,v,seconds(),weather.rain,flash());
+}
+
+void TrackView::shade(render::DrawOptions& options,SDL_FRect rect) {
+    overlay.clear();
+    overlay.rect=rect;
+    if(!weather.any())return;
+    gt3r::race::add_weather_overlay(overlay,weather.darkness,flash());
+    options.overlay=&overlay;
+}
+
+// Once a picture, paused or not: the loop ends with the race's own sound.
+void TrackView::hear(bool on) {
+    if(!weather_sound.loaded())return;
+    const double now=seconds();
+    if(now<heard || now-heard>1)heard=now;
+    std::vector<float> thunder;
+    if(on && weather.lightning)
+        for(size_t k:lightning.thunder_between(heard,now))thunder.push_back(.45f+.55f*lightning.strike(k).strength);
+    heard=now;
+    weather_sound.update(app.audio().voices(),on,.5f*weather.rain,thunder);
 }
 
 void TrackView::reset(float countdown) {
     history={};
     last_body={};
+    eyes={};
+    steps=0;
+    heard=0;
     course.restart_animations();
     course.restart_colors(countdown);
     boards.clut_animations().restart(countdown);
 }
 
 void TrackView::advance(float seconds) {
+    steps+=int(std::lround(seconds*60));
     course.animate_colors(seconds);
     course.animate(seconds,{});
     boards.clut_animations().animate(seconds);
@@ -172,8 +233,7 @@ void TrackView::lighting(render::DrawOptions& o,const ViewPose& pose,
 void TrackView::glare(render::DrawOptions& options,int player,SDL_FRect rect,const ViewPose& pose,
                       const render::Mat4& projection,std::span<const std::unique_ptr<BikeVisual>> riders,
                       int hidden,bool split) {
-    overlay.clear();
-    overlay.rect=rect;
+    shade(options,rect);
     blocks.clear();
     lit.clear();
     for(size_t i=0;i<riders.size();++i)if(int(i)!=hidden) {

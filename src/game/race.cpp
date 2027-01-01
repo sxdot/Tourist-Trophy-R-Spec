@@ -1668,8 +1668,10 @@ class Race final:public TrackScreen {
                     options.cinema.tier1,options.cinema.tier3,options.cinema.rt_mode,options.cinema.night_course,
                     options.cinema.lights?options.cinema.lights->size():size_t(0));
             track_view->glare(options,p,r,pose,proj,visible_bikes,pose.body_hidden?target:-1,split);
-        }
+        } else track_view->shade(options,r);
         if(!preview && !school.bike())effects.add(items,p,pose,aspect,*scene,photo!=nullptr,host.smaller_smoke(),options);
+        track_view->rain(items,p,pose,aspect,views[p]->pixel_width()>0?float(views[p]->pixel_width()):r.w);
+        if(!p)track_view->hear(sound && !sound->paused());
         const Uint64 draw_start=SDL_GetTicksNS();
         gt3r::hitch::work.setup_ms+=double(draw_start-setup_start)/1e6;
 #if GT3R_XR
