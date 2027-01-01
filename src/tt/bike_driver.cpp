@@ -221,6 +221,10 @@ Applied apply_driver(const Input& b) {
 }
 
 namespace {
+// TT's own lines have up to 255 points, counted at H+1D. A mod course's can have more:
+// the rest of the count goes in a byte of the record TT leaves at zero.
+constexpr u32 kNextHigh=0xef;
+constexpr int kMaxPoints=0xffff;
 struct Driver {
     const RaceDriver& race;
     const Input& b;
@@ -234,7 +238,7 @@ struct Driver {
     Driver(const RaceDriver& r) : race(r),b(r.bike),s(b.state),p(b.params),h(b.hit),d(r.profile),
         t{b.tuning.data.subspan(0x63a8)},kind(s.byte(0x487)),control(s.byte(0x486)),line(h.byte(0x1c)),
         v(s(0x55c)),dt(s(0x468)),lap(r.course.lap()),points(r.course.line(line)),
-        mode(h.byte(0x1e)),next(h.byte(0x1d)),state(h.byte(0x1b)),status(h.byte(0x43)),ticks(u16(h.half(0x22))),
+        mode(h.byte(0x1e)),next(h.byte(0x1d)|h.byte(kNextHigh)<<8),state(h.byte(0x1b)),status(h.byte(0x43)),ticks(u16(h.half(0x22))),
         seed(u16(h.half(0x68))),current(h(0x24)),future(h(0x28)),blend(h(0x2c)),steer(s(0x488)) {
         out.driver.assign(h.data.begin(),h.data.end());
         out.state.assign(s.data.begin(),s.data.end());
@@ -254,9 +258,13 @@ struct Driver {
         steer=F::raw(gt3r::rd32(out.state,0x488));
         if (!t.byte(4) && blend>zero) blend=std::max(zero,blend-dt);
     }
+    void keep_next() {
+        out.driver[0x1d]=u8(next);
+        out.driver[kNextHigh]=u8(next>>8);
+    }
     void publish(){
         out.driver[0x1b]=u8(state);
-        out.driver[0x1d]=u8(next);
+        keep_next();
         out.driver[0x1e]=u8(mode);
         out.driver[0x43]=u8(status);
         sh(0x22,ticks);
@@ -724,7 +732,7 @@ gt3r::Bytes enter_line(const RaceDriver& race) {
     Driver d(race);
     const auto& points=d.points;
     const int n=int(points.size());
-    if(!n || n>255)throw gt3r::FormatError("Invalid racing line length");
+    if(!n || n>kMaxPoints)throw gt3r::FormatError("Invalid racing line length");
     d.next=0;
     while(d.next<n && F(points[d.next].dist)<=d.s(0x4c4))++d.next;
     int prev=(d.next+n-1)%n,next=d.next%n;
@@ -733,7 +741,7 @@ gt3r::Bytes enter_line(const RaceDriver& race) {
     d.mode=points[prev].kind;
     d.future=d.mode?d.speed(points[prev]):d.p(0x101c);
     d.shift(points[next]);
-    d.out.driver[0x1d]=u8(d.next);
+    d.keep_next();
     d.out.driver[0x1e]=u8(d.mode);
     d.sh(0x68,d.seed);
     d.put(0x24,d.current);
