@@ -907,7 +907,28 @@ diff --git a/app_settings.cpp b/app_settings.cpp
      };
      auto button = [&](bool down, Uint8 which, float x, float y) {
          SDL_Event e{};
-@@ -545,17 +552,15 @@ std::string App::set_save_dir(const std::string& path, bool* has_its_own) {
+@@ -445,7 +452,19 @@ bool App::pointer_token(const std::string& token) {
+         e.button.down = down, e.button.button = which, e.button.x = x, e.button.y = y;
+         send(e);
+     };
+-    if ((what == "click" || what == "back") && part.size() == 3) {
++    if ((what == "finger" && part.size() == 4) || (what == "lift" && part.size() == 2)) {
++        // TT: a finger on the on-screen controls, put down or moved ("finger:<id>:<x>:<y>") and lifted ("lift:<id>").
++        static std::vector<int> down;
++        const int id = int(num(1));
++        const auto held = std::find(down.begin(), down.end(), id);
++        SDL_Event e{};
++        e.type = what == "lift" ? SDL_EVENT_FINGER_UP : held == down.end() ? SDL_EVENT_FINGER_DOWN : SDL_EVENT_FINGER_MOTION;
++        e.tfinger.touchID = 1, e.tfinger.fingerID = SDL_FingerID(id), e.tfinger.pressure = 1;
++        if (what == "finger") e.tfinger.x = num(2), e.tfinger.y = num(3);
++        if (e.type == SDL_EVENT_FINGER_DOWN) down.push_back(id);
++        else if (e.type == SDL_EVENT_FINGER_UP && held != down.end()) down.erase(held);
++        touch_.event(e, {});
++    } else if ((what == "click" || what == "back") && part.size() == 3) {
+         const Uint8 which = what == "back" ? SDL_BUTTON_RIGHT : SDL_BUTTON_LEFT;
+         button(true, which, num(1), num(2));
+         button(false, which, num(1), num(2));
+@@ -545,17 +564,15 @@ std::string App::set_save_dir(const std::string& path, bool* has_its_own) {
          host::remove(probe);
      }
      if (has_its_own) *has_its_own = host::exists(target + "memorycard") || host::exists(target + "games") || host::exists(target + "spec-ii/memorycard") ||
@@ -1268,7 +1289,24 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
          const auto keep = [a] {
              input::save_config(a->input(), a->config());
              a->save_config();
-@@ -859,9 +925,9 @@ private:
+@@ -807,8 +873,15 @@ private:
+         rows_.heading("Touch screen");
+         rows_.action("Layout", "", "edit layout", [a] { a->push(make_touch_editor_screen()); });
+         rows_.choice("On-screen controls", {"Show on touch", "Always shown", "Never shown"}, size_t(c.mode), [set](size_t i) { set([&](TC& n) { n.mode = TC::Mode(i); }); });
+-        rows_.choice("Steering", {"Drag on the left", "Tilt the device", "Direction buttons"}, size_t(c.steering),
++        // Tourist Trophy's own pages (tt::game::ProjectScreen::touch_layout). The race keeps its controls either way.
++        rows_.choice("Controls in menus", {"Shown", "Hidden"}, app.config().get("touch", "menus").value_or("on") == "off", [a](size_t i) {
++            a->config().set("touch", "menus", i ? "off" : "on");
++            a->save_config();
++        });
++        rows_.choice("Steering", {"Drag on the left", "Tilt the device", "D-pad", "Analog stick"}, size_t(c.steering),
+                      [set](size_t i) { set([&](TC& n) { n.steering = TC::Steering(i); }); });
++        // (said here, as nothing changes on this page or in the menus when it is chosen)
++        if (c.steering == TC::Steering::Stick) rows_.info("The stick appears in races only", "Menus keep the D-pad");
+         rows_.choice("Pedals", {"Touch position", "Touch pressure", "Full input"}, size_t(c.pedals),
+                      [set](size_t i) { set([&](TC& n) { n.pedals = TC::Pedals(i); }); });
+         rows_.slider("Pedal minimum", c.pedal_min, 0.0f, 1.0f, 0.05f, percent,
+@@ -859,9 +932,9 @@ private:
          config_row(app, "Camera shake", "cameras", "in_car_shake", {{"off", "Off"}, {"on", "Original"}}, "on");
          your_cameras(app, cams);
          rows_.heading("Replays");
@@ -1281,7 +1319,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
          const std::vector<std::pair<std::string, std::string>> drawn{{"off", "Off"}, {"on", "On"}};
          const bool full_lighting = app.effect_settings().use_full_lighting() &&
                                     app.gpu() && app.gpu()->cinema_supported() &&
-@@ -894,7 +960,7 @@ private:
+@@ -894,7 +967,7 @@ private:
              });
          }
          const bool disc = app.db() != nullptr, room = int(cams.size()) < gt3r::race::CustomCamera::kMaxCameras;
@@ -1290,7 +1328,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
              gt3r::race::CustomCamera c;
              c.id = gt3r::race::new_custom_camera_id(cams);
              c.name = gt3r::race::new_custom_camera_name(cams);
-@@ -907,7 +973,7 @@ private:
+@@ -907,7 +980,7 @@ private:
              camera_file_.open_file(*a, kCameraFilters, int(SDL_arraysize(kCameraFilters)));
          });
          in.enabled = room && !camera_file_.waiting();
@@ -1299,7 +1337,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
          out.enabled = !cams.empty() && !camera_file_.waiting();
      }
  
-@@ -929,7 +995,7 @@ private:
+@@ -929,7 +1002,7 @@ private:
              n[i].enabled = v == 1;
              store(n);
          });
@@ -1308,7 +1346,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
          edit.enabled = app.db() != nullptr;
          rows_.info("Order", std::to_string(i + 1) + " of " + std::to_string(cams.size()) + ", after the built-in views");
          PageRow& up = rows_.action("Move earlier", "Move up in the camera list", "move", [cams, i, store] {
-@@ -1033,17 +1099,28 @@ private:
+@@ -1033,17 +1106,28 @@ private:
                  rows_.info("Disc status", "Missing data").bad = true;
                  for (const std::string& line : Ui::wrap(d.problem, 560)) rows_.info(line, "");
              }
@@ -1342,7 +1380,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
          if (!discs_.empty()) rows_.heading("Disc library");
          for (const Known& k : discs_) {
              const bool open = !current.empty() && gt3r::platform::same_disc_path(k.path, current);
-@@ -1056,29 +1133,19 @@ private:
+@@ -1056,29 +1140,19 @@ private:
          }
          save_rows(app);
          rows_.action("Saved games", "", "manage saves", [a] { a->push(make_saves_screen(*a)); });
@@ -1382,7 +1420,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
          }
          rows_.heading("Application");
          rows_.choice("Start screen", {"Game", "Home screen"}, app.config().get("game", "start").value_or("game") == "hub", [a](size_t i) {
-@@ -1105,43 +1172,19 @@ private:
+@@ -1105,43 +1179,19 @@ private:
      void about_rows() {
          const gt3r::SourceInfo& src = gt3r::build_info().source;
          rows_.heading("About");
@@ -1437,7 +1475,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
      }
  
      // The save folder: another one (such as one a sync app keeps the same on the player's other devices; Android: any folder its
-@@ -1163,7 +1206,7 @@ private:
+@@ -1163,7 +1213,7 @@ private:
  #endif
              // Phones and tablets: a chosen folder by its name (its path is long), the game's as the Files app shows it.
              if (mobile && !picked) shown = shown.substr(shown.find_last_of("/\\") + 1);
@@ -1446,7 +1484,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
              saves_view_.shown = std::move(shown);
          }
          PageRow& saves = rows_.action("Save folder", saves_view_.shown, "choose folder", [this, a] { choose_save_folder(*a); });
-@@ -1177,7 +1220,7 @@ private:
+@@ -1177,7 +1227,7 @@ private:
      }
  
      void choose_save_folder(App& app) {
@@ -1455,7 +1493,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
          if (app.scripted()) { // (a scripted run's answer: GT4R_DIALOG)
              if (const char* path = SDL_getenv("GT4R_DIALOG")) use_save_folder(app, path);
              return;
-@@ -1227,26 +1270,14 @@ private:
+@@ -1227,26 +1277,14 @@ private:
  
      // --- Mods ---
  
@@ -1484,7 +1522,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
          if (m.texture_count() != 0) add(count_text(m.texture_count(), "texture", "textures"));
          if (!m.sound_gains.empty()) add(count_text(m.sound_gains.size(), "sound", "sounds"));
          if (!m.shaders.empty()) add(count_text(m.shaders.size(), "shader pass", "shader passes"));
-@@ -1316,9 +1347,6 @@ private:
+@@ -1316,9 +1354,6 @@ private:
      void mods(App& app) {
          App* a = &app;
          rows_.action("Install mod", gt3r::platform::is_mobile() ? ".zip" : "Choose or drop a ZIP file", "choose file", [this, a] { archive_.open_file(*a, kZipFilters, SDL_arraysize(kZipFilters)); });
@@ -1494,7 +1532,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
          rows_.action("Mods folder", app.mods_dir(), "open", [this, a] { show(*a, a->mods_dir()); });
          {
              const settings::Video v = app.video();
-@@ -1329,25 +1357,10 @@ private:
+@@ -1329,25 +1364,10 @@ private:
              });
          }
          rows_.action("Export textures", "Create a texture pack", "export", [this, a] {
@@ -1522,7 +1560,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
              if (!sound_editor_) sound_editor_ = std::make_unique<SoundEditor>(a->audio().voices());
              list_row_ = rows_.selected;
              list_first_ = rows_.scroll.first;
-@@ -1363,7 +1376,7 @@ private:
+@@ -1363,7 +1383,7 @@ private:
                      const std::string name = m.version.empty() ? m.name : m.name + "  " + m.version;
                      auto open = [this, id = m.id] { open_mod(id); };
                      const auto* ext = app.overlays.find(m.id);
@@ -1531,7 +1569,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
                      PageRow& r = single
                          ? rows_.action(name, !ext->error.empty() ? "Error" : ext->active ? "On" : "Off", "settings", open)
                          : rows_.choice(name, {"Disabled", "Enabled"}, m.enabled, [this, a, id = m.id](size_t i) { enable_mod(*a, id, i == 1); });
-@@ -1411,7 +1424,7 @@ private:
+@@ -1411,7 +1431,7 @@ private:
          page_title_ = m->name;
          rows_.heading(m->version.empty() ? m->name : m->name + "  " + m->version);
          const std::string id = m->id;
@@ -1540,7 +1578,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
          if (m->for_disc) {
              selected_mod_ = id;
              std::string summary = "Priority " + std::to_string(m->priority);
-@@ -1439,22 +1452,12 @@ private:
+@@ -1439,22 +1459,12 @@ private:
          rows_.info("Contents", contents(*m));
          if (!m->author.empty()) rows_.info("Author", m->author);
          for (const std::string& line : Ui::wrap(m->description, 560)) rows_.info(line, "");
@@ -1565,7 +1603,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
      }
      // A mod's shader passes that are not drawn (the engine's render/mod_shaders.h), each with the first of the compiler's
      // messages (all of them in the log).
-@@ -1467,42 +1470,9 @@ private:
+@@ -1467,42 +1477,9 @@ private:
              rows_.info((slash == std::string::npos ? e.path : e.path.substr(slash + 1)) + " is not drawn", e.message.substr(0, e.message.find('\n')));
          }
      }
@@ -1610,7 +1648,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
      }
      // A mod's makers (formats/db/mod_makers.h): each one's name, or why it is not in the game.
      void mod_makers(App& app, const gt3r::ModInfo& m) {
-@@ -1514,7 +1484,7 @@ private:
+@@ -1514,7 +1491,7 @@ private:
              return;
          }
          if (sdb->prologue()) {
@@ -1619,7 +1657,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
              return;
          }
          for (const db::ModMakers::Status& s : sdb->mod_makers().statuses()) {
-@@ -1529,14 +1499,14 @@ private:
+@@ -1529,14 +1506,14 @@ private:
      // A mod's cars (formats/db/mod_cars.h): each one's name, or why it is not in the game.
      void mod_cars(App& app, const gt3r::ModInfo& m) {
          if (m.cars.empty()) return;
@@ -1637,7 +1675,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
              return;
          }
          for (const db::ModCarStatus& c : sdb->mod_cars().statuses()) {
-@@ -1547,6 +1517,19 @@ private:
+@@ -1547,6 +1524,19 @@ private:
          }
      }
  
@@ -1657,7 +1695,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
      std::string name_of(App& app, const std::string& id) const {
          const gt3r::ModInfo* m = find(app, id);
          return m ? m->name : id;
-@@ -1570,9 +1553,7 @@ private:
+@@ -1570,9 +1560,7 @@ private:
          App* a = &app;
          const gt3r::ModInfo* m = find(app, id);
          if (!m) return;
@@ -1668,7 +1706,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
              std::string error;
              a->course_ahead().forget(); // (it may be reading the mod's files)
              if (gt3r::remove_mod_folder(a->mods_dir(), id, &error)) say("Removed.");
-@@ -1589,18 +1570,6 @@ private:
+@@ -1589,18 +1577,6 @@ private:
          job_ = std::make_unique<InstallJob>(path, app.mods_dir(), app.data_dir() + "mods-staging");
      }
  
@@ -1687,7 +1725,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
      static std::string dump_dir(App& app) { return app.data_dir() + "textures/" + app.disc()->info().key; }
  
      void poll(App& app) {
-@@ -1609,14 +1578,6 @@ private:
+@@ -1609,14 +1585,6 @@ private:
              if (!error.empty()) say(error, true);
              else if (!path.empty()) install(app, path);
          }
@@ -1702,7 +1740,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
          if (dump_.finished()) {
              std::string message = dump_.message();
              const bool ok = dump_.ok();
-@@ -1668,6 +1629,8 @@ private:
+@@ -1668,6 +1636,8 @@ private:
          std::optional<gt3r::platform::DiscRecord> record;
      };
  
@@ -1711,7 +1749,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
      bool scripted_ = false;
      int page_ = 0, list_row_ = 0, list_first_ = 0;
      bool look_again_ = true, discs_known_ = false, message_bad_ = false, previewing_ = false, asked_ = false;
-@@ -1691,14 +1654,12 @@ private:
+@@ -1691,14 +1661,12 @@ private:
          bool reachable = true;
      } saves_view_;
      bool save_picking_ = false;
@@ -1726,7 +1764,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
      // Your cameras: the camera whose page is open (0: the list), one to select in the list, a new one the editor may save.
      int camera_page_ = 0, select_camera_ = 0, new_camera_ = 0;
      FileWindow camera_file_;
-@@ -1712,4 +1673,8 @@ private:
+@@ -1712,4 +1680,8 @@ private:
  
  std::unique_ptr<Screen> make_settings_screen(App& app, int page, const std::string& install) { return std::make_unique<SettingsScreen>(app, page, install); }
  

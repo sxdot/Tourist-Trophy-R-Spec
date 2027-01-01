@@ -130,3 +130,24 @@ diff --git a/online_lobby.h b/online_lobby.h
      enum class After { Nothing, JoinCode, JoinAddress };
      // The lobby page's rows: the grid's scroll, the side's under the grid, Course, Laps, Ghost cars, the side's rules,
      // the side's car rows, Start / Ready, Remove a player.
+diff --git a/screen_touch_overlay.cpp b/screen_touch_overlay.cpp
+--- a/screen_touch_overlay.cpp
++++ b/screen_touch_overlay.cpp
+@@ -276,7 +276,7 @@ void draw_controls(Ui& ui, const TouchControls& controls, float ox, float oy) {
+             };
+             const Arm arms[] = {{PadButton::Up, 0, -1}, {PadButton::Down, 0, 1}, {PadButton::Left, -1, 0}, {PadButton::Right, 1, 0}};
+             for (const Arm& ar : arms) {
+-                const bool on = w.active && w.button == ar.b;
++                const bool on = w.active && ((ar.dx != 0 && w.held_x == int(ar.dx)) || (ar.dy != 0 && w.held_y == int(ar.dy)));
+                 const float px = cx + ar.dx * arm * 0.62f, py = cy + ar.dy * arm * 0.62f, s = t * 0.55f;
+                 if (on) ui.fill_round(px - t, py - t, 2 * t, 2 * t, t * 0.35f, with_alpha(kHot, a * 0.45f));
+                 // Arrow pointing outwards.
+@@ -293,7 +293,7 @@ void draw_controls(Ui& ui, const TouchControls& controls, float ox, float oy) {
+             const float kr = w.w * 0.42f;
+             ui.fill_circle(w.knob_x, w.knob_y, kr, with_alpha(w.active ? Color{110, 86, 20} : kBody, a * 0.85f));
+             ui.frame_round(w.knob_x - kr, w.knob_y - kr, 2 * kr, 2 * kr, kr, 1.6f, with_alpha(w.active ? kHot : kRim, ink));
+-            if (!w.active) label(ui, w.x, w.y + w.w + 8, "MOVE", with_alpha(kRim, ink));
++            if (!w.active && controls.layout() == TouchLayout::Photo) label(ui, w.x, w.y + w.w + 8, "MOVE", with_alpha(kRim, ink));
+             break;
+         }
+         case Widget::Kind::Steering: {

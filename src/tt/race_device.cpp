@@ -1,12 +1,15 @@
 #include "tt/race_device.h"
 #include "tt/bike_session.h"
 #include "tt/bike_tire.h"
+#include "input/touch_controls.h"
 
 #include <algorithm>
 #include <cmath>
 
 namespace tt::input {
 namespace ctl=gt4r::input;
+// The on-screen D-pad and stick hold these by number (tools/touch.patch).
+static_assert(gt3r::kTouchRiderFore==int(ctl::kRiderFore) && gt3r::kTouchRiderAft==int(ctl::kRiderAft));
 
 Response classic_input(const gt3r::PadState& menu,const gt3r::PadState& race,bool mouse_pedals) {
     auto port=ctl::pad_port(menu,race);
