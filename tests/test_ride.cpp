@@ -14,6 +14,7 @@
 #include "gt4r/race/animated_models.h"
 #include "gt4r/race/race_flow.h"
 #include "tt/gt4_disc.h"
+#include "vfs/vfs.h"
 #include "tt/race_session.h"
 #include "tt/race_result.h"
 #include "tt/tuning.h"
