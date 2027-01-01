@@ -907,7 +907,28 @@ diff --git a/app_settings.cpp b/app_settings.cpp
      };
      auto button = [&](bool down, Uint8 which, float x, float y) {
          SDL_Event e{};
-@@ -545,17 +552,15 @@ std::string App::set_save_dir(const std::string& path, bool* has_its_own) {
+@@ -445,7 +452,19 @@ bool App::pointer_token(const std::string& token) {
+         e.button.down = down, e.button.button = which, e.button.x = x, e.button.y = y;
+         send(e);
+     };
+-    if ((what == "click" || what == "back") && part.size() == 3) {
++    if ((what == "finger" && part.size() == 4) || (what == "lift" && part.size() == 2)) {
++        // TT: a finger on the on-screen controls, put down or moved ("finger:<id>:<x>:<y>") and lifted ("lift:<id>").
++        static std::vector<int> down;
++        const int id = int(num(1));
++        const auto held = std::find(down.begin(), down.end(), id);
++        SDL_Event e{};
++        e.type = what == "lift" ? SDL_EVENT_FINGER_UP : held == down.end() ? SDL_EVENT_FINGER_DOWN : SDL_EVENT_FINGER_MOTION;
++        e.tfinger.touchID = 1, e.tfinger.fingerID = SDL_FingerID(id), e.tfinger.pressure = 1;
++        if (what == "finger") e.tfinger.x = num(2), e.tfinger.y = num(3);
++        if (e.type == SDL_EVENT_FINGER_DOWN) down.push_back(id);
++        else if (e.type == SDL_EVENT_FINGER_UP && held != down.end()) down.erase(held);
++        touch_.event(e, {});
++    } else if ((what == "click" || what == "back") && part.size() == 3) {
+         const Uint8 which = what == "back" ? SDL_BUTTON_RIGHT : SDL_BUTTON_LEFT;
+         button(true, which, num(1), num(2));
+         button(false, which, num(1), num(2));
+@@ -545,17 +564,15 @@ std::string App::set_save_dir(const std::string& path, bool* has_its_own) {
          host::remove(probe);
      }
      if (has_its_own) *has_its_own = host::exists(target + "memorycard") || host::exists(target + "games") || host::exists(target + "spec-ii/memorycard") ||
