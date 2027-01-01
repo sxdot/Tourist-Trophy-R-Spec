@@ -372,6 +372,8 @@ add_executable(tt_online_test "${tt_root}/tests/test_online.cpp" "${tt_root}/src
     "${tt_root}/src/game/disc.cpp")
 target_link_libraries(tt_online_test PRIVATE tt_online)
 target_sources(tt_ride_test PRIVATE "${tt_root}/src/game/tt_achievements.cpp")
+# The engine's car lists ask the mod bikes, which nothing before them in the link has used here.
+target_link_libraries(tt_ride_test PRIVATE "$<TARGET_FILE:tt_physics>" "$<TARGET_FILE:gt4r_engine>")
 
 # The disc-free suite and the optional disc checks use the same desktop tools.
 add_custom_target(tt_test_tools DEPENDS
