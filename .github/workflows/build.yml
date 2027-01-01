@@ -115,7 +115,7 @@ jobs:
           # (a broken Linux build goes on, to name every error at once)
           keep=()
           if [[ "$RUNNER_OS" == Linux ]]; then keep=(-- -k); fi
-          if [[ "${{ inputs.tests }}" == true && "$RUNNER_OS" == Linux ]]; then target+=(tt_tour_test tt_online_test); fi
+          if [[ "${{ inputs.tests }}" == true && "$RUNNER_OS" == Linux ]]; then target+=(tt_tour_test tt_online_test tt_ride_test); fi
           cmake --build build --config Release --parallel 4 --target "${target[@]}" "${keep[@]}"
           ccache -s
       - name: Verify build and package
@@ -146,6 +146,7 @@ jobs:
           path: |
             build/tt_tour_test
             build/tt_online_test
+            build/tt_ride_test
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch'

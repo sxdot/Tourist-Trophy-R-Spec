@@ -13,6 +13,7 @@
 #include "gt4r/race/driver_figure.h"
 #include "gt4r/race/animated_models.h"
 #include "gt4r/race/race_flow.h"
+#include "tt/gt4_disc.h"
 #include "tt/race_session.h"
 #include "tt/race_result.h"
 #include "tt/tuning.h"
@@ -29,6 +30,8 @@
 #include "gt4r/formats/course/course_file.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <filesystem>
 #include <iostream>
 #include <string>
 #include <set>
@@ -45,6 +48,10 @@ struct Circuit {
     Bytes data,ad;
     ByteSpan section;
     course::Runway runway;
+    Circuit(Bytes world,Bytes lines):
+        data(std::move(world)),ad(std::move(lines)),
+        section(course::CourseFile::parse(data).section(data,course::kSlotRunway)),
+        runway(course::Runway::parse(section)) {}
     explicit Circuit(const gt3r::Volume& volume,const string& name):
         data(require(volume,"crs/"+name)),ad(require(volume,"crs/"+name+".ad")),
         section(course::CourseFile::parse(data).section(data,course::kSlotRunway)),
@@ -112,6 +119,74 @@ void drive(const gt3r::Volume& volume,db::SpecDb& db,const std::vector<db::CarEn
     check(game.done && game.winner>=0 && game.entries.front().laps==laps,"Did not finish "+name);
     std::set<int> places;
     for(auto& e:game.entries)check(places.insert(e.place).second && !e.failed,"Invalid standings");
+}
+// The rolling start of each course GT4's disc adds: four bikes as in Arcade, the player's
+// under the temporary rider until the line. TTR_LINES names a folder of other .ad files to try.
+int gt4_starts(gt3r::Volume& volume,db::SpecDb& own,const std::vector<db::CarEntry>& bikes,const string& iso,const string& only,int laps) {
+    tt::gt4::use(iso);
+    check(tt::gt4::problem().empty(),tt::gt4::problem());
+    const gt3r::Vfs files(&volume);
+    std::vector<string> names;
+    if(only!="all")names.push_back(only);
+    else {
+        db::SpecDb db([&](const string& path){return files.read(path);},[&](const string& dir){return files.list_dir(dir);},
+                      db::names_language(tt::release_for_volume(volume).language));
+        for(const auto& c:db.mod_courses())names.push_back(c.label);
+    }
+    int bad=0;
+    for(const auto& name:names)try {
+        const auto read=[&](const string& path) {
+            const auto bytes=files.read(path);
+            check(bytes.has_value(),"No "+path);
+            return Bytes(bytes->begin(),bytes->end());
+        };
+        Bytes lines;
+        if(const char* dir=std::getenv("TTR_LINES");dir && std::filesystem::exists(string(dir)+"/"+name+".ad")) {
+            lines=gt3r::read_host_file(string(dir)+"/"+name+".ad").value();
+        } else lines=read("crs/"+name+".ad");
+        Circuit track(read("crs/"+name),std::move(lines));
+        Rules rules;
+        rules.laps=std::max(1,laps);
+        Session game(track.runway,track.section,track.ad,rules);
+        auto objects=track.gadgets(rules.section);
+        game.obstacles(objects);
+        std::vector<tt::race::RiderSetup> riders;
+        for(auto id:{"ttsu0020","ttya0030","ttho0035","ttka0017"}) {
+            const auto it=std::find_if(bikes.begin(),bikes.end(),[&](auto& b){return b.model==id;});
+            check(it!=bikes.end(),id);
+            equip(game,volume,own,*it);
+            riders.push_back(seated(volume,id));
+        }
+        game.seats(std::move(riders),fall::recovery_clip(require(volume,"pit/getupTEST")));
+        game.begin(laps>0);
+        const float from=game.entries[0].progress;
+        const bool trace=std::getenv("TTR_TRACE_START")!=nullptr;
+        int line=-1;
+        const int ticks=laps>0?int(60*(60+game.field.length*laps/8)):60*75;
+        string falls;
+        std::array<int,4> down{};
+        for(int i=0;i<ticks && !game.done && (laps>0 || line<0 || i<line+600);++i) {
+            game.tick({});
+            sane(game);
+            if(line<0 && game.entries[0].on_clock)line=i;
+            for(size_t j=0;j<4;++j) {
+                const auto& e=game.entries[j];
+                if(e.falls>down[j] && (j || line<0 || laps>0))
+                    falls+=" "+std::to_string(j)+"@"+std::to_string(int(e.station))+"/"+std::to_string(i/60)+"s";
+                down[j]=e.falls;
+                if(trace && i%30==0)std::cout<<"  "<<i<<" bike "<<j<<" at "<<int(e.station)<<" progress "<<int(e.progress)
+                    <<" line "<<int(game.field.bikes[j].driver.bytes[0x1c])<<" falls "<<e.falls<<"\n";
+            }
+        }
+        const bool ok=laps>0?game.done && falls.empty():line>=0 && falls.empty();
+        bad+=!ok;
+        std::cout<<(ok?"ok   ":"BAD  ")<<name<<" length "<<int(game.field.length)<<" from "<<int(from)<<" line after "
+                 <<(line<0?-1:line/60)<<"s, falls:"<<falls<<(laps>0?game.done?" finished":" unfinished":"")<<" places";
+        for(const auto& e:game.entries)std::cout<<" "<<e.place<<":"<<int(e.progress);
+        std::cout<<std::endl;
+    } catch(const std::exception& e){std::cout<<"BAD  "<<name<<" "<<e.what()<<std::endl;++bad;}
+    std::cout<<bad<<" of "<<names.size()<<" with a bad start\n";
+    return bad!=0;
 }
 void sign_models(const Circuit& track,const Rules& rules) {
     // Real scenery scripts, including model selection, texture and
@@ -2248,7 +2323,7 @@ void launch(const gt3r::Volume& volume,db::SpecDb& db,const std::vector<db::CarE
 } // namespace
 
 int main(int argc,char** argv)try{
-    if(argc<2 || argc>5) throw gt4r::FormatError("usage: tt_ride_test DISC [tt_course|all|achievements|bikes|parked|starts|challenges|replay|recovery|school|REGIONltNNNNN] [1..4] [laps], or DISC school|REGIONltNNNNN --keys [signals], or DISC tz250|tz250_win [OUTPUT.pad], or DISC pursuit|pursuit_line|battle|duel|trial|street|classic|supersport|classic_qualify|tmax_qualify|tmax1|tmax2|tmax3 [OUTPUT.pad|--keys|--line]");
+    if(argc<2 || argc>6) throw gt4r::FormatError("usage: tt_ride_test DISC [tt_course|all|achievements|bikes|parked|starts|challenges|replay|recovery|school|REGIONltNNNNN] [1..4] [laps], or DISC gt4 GT4_DISC [course|all] [laps], or DISC school|REGIONltNNNNN --keys [signals], or DISC tz250|tz250_win [OUTPUT.pad], or DISC pursuit|pursuit_line|battle|duel|trial|street|classic|supersport|classic_qualify|tmax_qualify|tmax1|tmax2|tmax3 [OUTPUT.pad|--keys|--line]");
     auto file=gt3r::File::open(argv[1]);
     auto image=tt::mount(*file);
     gt3r::Volume volume(image,0,image.size(),"TT.VOL");
@@ -2256,6 +2331,7 @@ int main(int argc,char** argv)try{
     auto bikes=db.cars();
     std::erase_if(bikes,[&](auto& b){return !volume.find("car/open/"+b.model);});
     const std::string name=argc>2?argv[2]:"tt_tsukuba";
+    if(name=="gt4" && argc>3)return gt4_starts(volume,db,bikes,argv[3],argc>4?argv[4]:"all",argc>5?std::stoi(argv[5]):0);
     if(name=="achievements") {
         achievements(*file,volume,db,bikes);
         return 0;
