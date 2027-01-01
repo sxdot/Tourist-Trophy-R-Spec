@@ -1,7 +1,6 @@
 # Working dashboards for mod bikes
 
-> This needs a version of Tourist Trophy R-Spec newer than 1.0.0. In 1.0.0, and in test builds from before
-> December 31, 2026, the dash does not work.
+> This needs Tourist Trophy R-Spec 1.1.0 or newer.
 
 A mod bike with its own body can have a working dash:
 

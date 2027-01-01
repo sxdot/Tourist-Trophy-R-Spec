@@ -219,7 +219,7 @@ if(GT3R_XR)
     tt_stage_component("${tt_app}" "${tt_overlay}/gt4r/app" headset app_xr.cpp settings_vr.cpp)
     list(APPEND tt_shared "${tt_overlay}/gt4r/app/app_xr.cpp" "${tt_overlay}/gt4r/app/settings_vr.cpp")
 endif()
-set(GT4R_VERSION "1.0.0")
+set(GT4R_VERSION "1.1.0")
 configure_file("${CMAKE_SOURCE_DIR}/cmake/gt4r_version.h.in" "${tt_overlay}/gt4r_version.h" @ONLY)
 file(GLOB tt_native CONFIGURE_DEPENDS "${tt_root}/src/game/*.cpp" "${tt_root}/src/rspec/*.cpp")
 add_library(tt_online STATIC "${tt_root}/src/online/lobby.cpp" "${tt_root}/src/online/race.cpp"
