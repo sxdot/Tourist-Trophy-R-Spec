@@ -117,6 +117,11 @@ and headset build. The Quest build includes the OpenXR loader and uses a separat
 
 ## iOS
 
+Players can copy a disc image into the app's own folder (**On My iPhone / iPad > Tourist Trophy
+R-Spec** in the Files app). The first screen lists it. Some sideloading tools sign the app under
+another identifier, and the system's file picker then gives it no files. Such a copy shows the
+game's own file browser in that folder instead. Set `TTR_APP_FOLDER=1` to see both pages on a desktop.
+
 The mobile workflow compiles an unsigned app. For an iPhone or iPad build,
 use Xcode on a Mac. Start with a separate checkout if you already use `build/`
 for a desktop build. Set the development team and unique bundle ID to your own values.

@@ -69,7 +69,7 @@ endforeach()
 # Change the shared include path when the set changes, so an incremental
 # build cannot mix two layouts of e.g. StreamPlayer in the same binary.
 set(tt_headers "")
-foreach(patch IN ITEMS input audio sound_index course signal_script signal tooltip own_picture pss movie tyre_smoke online_session mod_bikes big_grid touch)
+foreach(patch IN ITEMS input audio sound_index course signal_script signal tooltip own_picture pss movie tyre_smoke online_session mod_bikes big_grid touch ios_files)
     file(STRINGS "${CMAKE_CURRENT_LIST_DIR}/${patch}.patch" headers REGEX "^--- a/.*[.]h$")
     list(APPEND tt_headers "${patch}" ${headers})
 endforeach()
@@ -96,12 +96,19 @@ tt_stage_component("${GT3R_DIR}/src/formats" "${tt_include}/gt3r/formats" pss ps
 tt_stage_component("${GT3R_DIR}/src/video" "${tt_include}/gt3r/video" movie movie.cpp movie.h)
 tt_stage_component("${GT3R_DIR}/src/game" "${tt_include}/gt3r/game" course_package course_package.cpp)
 tt_stage_component("${GT3R_DIR}/src/input" "${tt_include}/gt3r/input" touch touch_controls.cpp touch_controls.h)
+# A sideloaded iOS app signed under another identifier gets the game's own file browser.
+set(tt_ios_files file_window.cpp ios_files.cpp music_folder.cpp)
+tt_stage_component("${GT3R_DIR}/src/platform" "${tt_include}/gt3r/platform" ios_files ${tt_ios_files} file_window.h ios_files.h)
 tt_stage_component("${GT3R_DIR}/src/net" "${tt_include}/gt3r/net" online_session session.cpp session.h)
 target_include_directories(gt3r_engine BEFORE PUBLIC "${tt_include}/gt3r")
 get_target_property(tt_shared_core gt3r_engine SOURCES)
 list(REMOVE_ITEM tt_shared_core "${GT3R_DIR}/src/race/sparks.cpp")
 list(REMOVE_ITEM tt_shared_core "${GT3R_DIR}/src/formats/pss.cpp" "${GT3R_DIR}/src/video/movie.cpp")
 list(REMOVE_ITEM tt_shared_core "${GT3R_DIR}/src/net/session.cpp" "${GT3R_DIR}/src/game/course_package.cpp" "${GT3R_DIR}/src/input/touch_controls.cpp")
+foreach(f IN LISTS tt_ios_files)
+    list(REMOVE_ITEM tt_shared_core "${GT3R_DIR}/src/platform/${f}")
+    list(APPEND tt_shared_core "${tt_include}/gt3r/platform/${f}")
+endforeach()
 list(APPEND tt_shared_core "${tt_include}/gt3r/net/session.cpp" "${tt_include}/gt3r/game/course_package.cpp" "${tt_include}/gt3r/input/touch_controls.cpp")
 list(APPEND tt_shared_core "${tt_particles}/sparks.cpp" "${tt_include}/gt3r/formats/pss.cpp" "${tt_include}/gt3r/video/movie.cpp")
 set_property(TARGET gt3r_engine PROPERTY SOURCES "${tt_shared_core}")
@@ -155,7 +162,7 @@ list(APPEND tt_core "${tt_lines}/entrant.cpp" "${tt_lines}/course_lines.cpp" "${
 target_include_directories(gt4r_engine BEFORE PUBLIC "${tt_include}")
 set(tt_patched app.h app.cpp presence.h presence.cpp benchmark.cpp menu_movies.cpp app_identity.h app_settings.cpp screen_hub.cpp screen_settings.cpp
     screen_setup.cpp lobby_side.cpp screen_controls.cpp device_test.cpp screen_saves.h screen_saves.cpp screen_save_editor.cpp camera_editor.cpp course_picker.h disc_letters.cpp
-    gpu_context.cpp view3d.cpp menu_cars.h menu_cars.cpp menu_cursor.h menu_pointer.h menu_loading.h menu_advertise.h menu_page_drawer.h menu_slides.h vfs.cpp race_hud.cpp race_hud.h race_photo.cpp replay_script.cpp)
+    gpu_context.cpp view3d.cpp menu_cars.h menu_cars.cpp menu_cursor.h menu_pointer.h menu_loading.h menu_advertise.h menu_page_drawer.h menu_slides.h vfs.cpp race_hud.cpp race_hud.h race_photo.cpp replay_script.cpp screen_file_browser.cpp)
 set(tt_glows lamp_glows.cpp lamp_glows.h)
 foreach(f IN LISTS tt_patched tt_glows)
     if(f IN_LIST tt_glows)
@@ -205,7 +212,7 @@ endforeach()
 set_property(TARGET gt3r_engine PROPERTY SOURCES "${tt_vfs}")
 list(TRANSFORM tt_patched PREPEND "${tt_overlay}/gt4r/app/")
 set(tt_shared app_thermal.cpp photo_exposure.cpp race_hybrid_monitor.cpp page.cpp game_options.cpp screen_browser.cpp
-    screen_file_browser.cpp screen_model_viewer.cpp screen_touch_editor.cpp course_picker.cpp
+    screen_model_viewer.cpp screen_touch_editor.cpp course_picker.cpp
     performance_hint.cpp expanded_film.cpp mod_car_pictures.cpp menu_models.cpp sound_editor.cpp)
 list(TRANSFORM tt_shared PREPEND "${tt_app}/")
 if(GT3R_XR)
