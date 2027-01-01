@@ -67,3 +67,16 @@ jobs:
           name: ios
       - name: Compile unsigned iOS app
         run: ./tools/ci/ios-app.sh
+      # Unsigned, as in a release: players sign and install it themselves.
+      - name: Pack the app
+        run: |
+          app=$(find build -type d -name '*.app' -path '*Release-iphoneos*' | head -1)
+          test -n "$app"
+          mkdir -p ipa/Payload
+          cp -R "$app" ipa/Payload/
+          (cd ipa && zip -qry ../tt-rspec-ios-playtest-unsigned.ipa Payload)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tt-rspec-ios-playtest
+          path: tt-rspec-ios-playtest-unsigned.ipa
+          if-no-files-found: error
