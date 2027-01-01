@@ -1,0 +1,165 @@
+diff --git a/touch_controls.cpp b/touch_controls.cpp
+--- a/touch_controls.cpp
++++ b/touch_controls.cpp
+@@ -174,7 +174,7 @@ TouchConfig TouchConfig::load(const IniDocument& ini) {
+     }
+     if (auto v = get("steering")) {
+         std::string m = to_lower(*v);
+-        c.steering = m == "tilt" ? Steering::Tilt : m == "buttons" ? Steering::Buttons : Steering::Drag;
++        c.steering = m == "tilt" ? Steering::Tilt : m == "buttons" ? Steering::Buttons : m == "stick" ? Steering::Stick : Steering::Drag;
+     }
+     if (auto v = get("pedals")) {
+         std::string m = to_lower(*v);
+@@ -199,7 +199,7 @@ TouchConfig TouchConfig::load(const IniDocument& ini) {
+ 
+ void TouchConfig::save(IniDocument& ini) const {
+     ini.set("touch", "mode", mode == Mode::On ? "on" : mode == Mode::Off ? "off" : "auto");
+-    ini.set("touch", "steering", steering == Steering::Tilt ? "tilt" : steering == Steering::Buttons ? "buttons" : "drag");
++    ini.set("touch", "steering", steering == Steering::Tilt ? "tilt" : steering == Steering::Buttons ? "buttons" : steering == Steering::Stick ? "stick" : "drag");
+     ini.set("touch", "pedals", pedals == Pedals::Area ? "area" : pedals == Pedals::Full ? "full" : "position");
+     ini.set("touch", "pedal_min", format_hundredths(pedal_min));
+     ini.set("touch", "steer_range", format_hundredths(steer_range));
+@@ -322,12 +322,21 @@ void TouchControls::build_layout() {
+     };
+ 
+     if (layout_ == TouchLayout::Driving) {
++        const float steer_half = 68 * s; // the D-pad's and the stick's
+         if (cfg_.steering == TouchConfig::Steering::Buttons) {
+-            // Left / Right press the race pad's d-pad, which the race reads as GT3 does a DualShock 2's: full lock,
+-            // turned in at GT3's digital rate (race/controls.h, physics §4.4).
+-            const float bw = 84 * s, bh = 96 * s;
+-            add(rect_button(mL, mB - bh, bw, bh, PadButton::Left, ""), "drive.steer");
+-            add(rect_button(mL + bw + kGap, mB - bh, bw, bh, PadButton::Right, ""), "drive.steer");
++            // Left / Right press the race pad's d-pad. Up / Down move the rider; a corner does both.
++            const float side = 2 * steer_half;
++            Widget pad;
++            pad.kind = Widget::Kind::DPad;
++            pad.shape = Widget::Shape::Rect;
++            pad.x = mL, pad.y = mB - side, pad.w = side, pad.h = side;
++            add(pad, "drive.steer");
++        } else if (cfg_.steering == TouchConfig::Steering::Stick) {
++            Widget stick;
++            stick.kind = Widget::Kind::Stick;
++            stick.x = stick.knob_x = mL + steer_half, stick.y = stick.knob_y = mB - steer_half;
++            stick.w = stick.h = steer_half;
++            add(stick, "drive.steer");
+         } else {
+             // Steering zone first: everything after it takes priority in widget_at.
+             Widget steer;
+@@ -433,15 +442,17 @@ void TouchControls::build_layout() {
+         // other, the first a little under the race display's corner, or higher where the steering buttons are too
+         // large for two under that. One alone takes the first place.
+         const float br = 20 * s, below = 2 * br * kHitScale + kGap / 2;
+-        const float lowest = mB - 96 * s - br * kHitScale - below; // (two of them over the steering buttons)
++        const float lowest = mB - 2 * steer_half - br * kHitScale - below; // (two of them over the steering)
++        const bool across = lowest < mT + br; // no room for two: side by side
++        float sw_x = mL + br;
+         float sw_y = std::max(mT + br, std::min(mT + 56, lowest));
+         const auto add_switch = [&](TouchAction act, const char* key, bool off) {
+-            Widget w = button(mL + br, sw_y, br, PadButton::Start, "");
++            Widget w = button(sw_x, sw_y, br, PadButton::Start, "");
+             w.kind = Widget::Kind::Action;
+             w.action = act;
+             w.off = off;
+             add(w, key);
+-            sw_y += below;
++            (across ? sw_x : sw_y) += below;
+         };
+         if (switches_.line) add_switch(TouchAction::Line, "drive.line", switches_.line_off);
+         if (switches_.ghost) add_switch(TouchAction::Ghost, "drive.ghost", switches_.ghost_off);
+@@ -866,6 +877,7 @@ void TouchControls::update(double dt, float roll) {
+     }
+     pad_.connected = true;
+     float lx = 0.0f, ly = 0.0f;
++    int lean = 0; // the rider's weight: -1 forward, 1 back
+     std::optional<float> look; // the first looking finger's turn (radians, + right)
+     for (const Finger& f : fingers_) {
+         if (f.gesture) continue; // (take_gesture)
+@@ -892,8 +904,21 @@ void TouchControls::update(double dt, float roll) {
+             break;
+         }
+         case Widget::Kind::DPad:
+-            if (int d = dpad_direction(w, f.x, f.y); d >= 0) {
++            if (layout_ == TouchLayout::Driving) {
++                // Eight ways. Moving the rider takes more of an angle than steering does.
++                const float dx = f.x - (w.x + w.w / 2), dy = f.y - (w.y + w.h / 2);
++                const float ax = std::fabs(dx), ay = std::fabs(dy), dead = w.w * 0.12f;
++                const int hx = ax > dead && ax > 0.4f * ay ? (dx > 0 ? 1 : -1) : 0;
++                const int hy = ay > dead && ay > 0.7f * ax ? (dy > 0 ? 1 : -1) : 0;
++                if (!hx && !hy) break;
++                if (hx) press(pad_, hx > 0 ? PadButton::Right : PadButton::Left, 1.0f);
++                if (hy) lean = hy;
++                w.active = true;
++                w.held_x = hx, w.held_y = hy;
++            } else if (int d = dpad_direction(w, f.x, f.y); d >= 0) {
+                 press(pad_, PadButton(d), 1.0f);
++                w.held_x = d == int(PadButton::Right) ? 1 : d == int(PadButton::Left) ? -1 : 0;
++                w.held_y = d == int(PadButton::Down) ? 1 : d == int(PadButton::Up) ? -1 : 0;
+                 w.active = true;
+                 w.button = PadButton(d);
+             }
+@@ -903,6 +928,12 @@ void TouchControls::update(double dt, float roll) {
+             const float d = std::hypot(dx, dy);
+             if (d > w.w) dx *= w.w / d, dy *= w.w / d;
+             lx = dx / w.w, ly = dy / w.w;
++            if (layout_ == TouchLayout::Driving) {
++                // A small dead zone, and full lock a little short of the rim. The game's weight shift is on or
++                // off: half way up or down, so steering across never sets it off.
++                if (std::fabs(ly) > 0.5f) lean = ly > 0 ? 1 : -1;
++                lx = std::copysign(std::clamp((std::fabs(lx) - 0.08f) / 0.84f, 0.0f, 1.0f), lx);
++            }
+             w.active = true;
+             w.knob_x = w.x + dx, w.knob_y = w.y + dy;
+             break;
+@@ -933,6 +964,10 @@ void TouchControls::update(double dt, float roll) {
+     }
+     pad_.set_axis(PadAxis::LX, lx);
+     if (layout_ == TouchLayout::Photo) pad_.set_axis(PadAxis::LY, ly);
++    if (lean) { // the rider's own controls, and the left stick, where Classic reads them
++        pad_.extra |= u8(1u << unsigned(lean < 0 ? kTouchRiderFore : kTouchRiderAft));
++        pad_.set_axis(PadAxis::LY, float(lean));
++    }
+     // The look as the right stick pushed fully that way (up = ahead; CameraRig::set_look).
+     if (look) pad_.set_axis(PadAxis::RX, std::sin(*look)), pad_.set_axis(PadAxis::RY, -std::cos(*look));
+     pressed_actions_ = held_actions_ & ~was_held;
+diff --git a/touch_controls.h b/touch_controls.h
+--- a/touch_controls.h
++++ b/touch_controls.h
+@@ -22,7 +22,8 @@ class IniDocument;
+ // Configuration, [touch] in config.ini (see docs/INPUT.md):
+ //   mode       = auto      ; auto: shown after a touch, hidden on pad/keyboard input; on; off
+ //   steering   = drag      ; drag (left half of the screen), tilt (device accelerometer) or
+-//                          ; buttons (Left / Right: the race pad's d-pad, GT3's digital steering)
++//                          ; buttons (TT: a D-pad, Left / Right as the race pad's, Up / Down the rider's weight) or
++//                          ; stick (TT: an analog stick, in the race only)
+ //   pedals     = position  ; position: higher on the pedal = more pressure; area: touch
+ //                          ; pressure/size from the screen; full: always 100 %
+ //   pedal_min  = 0.35      ; pressure at the bottom of a pedal (position mode)
+@@ -118,7 +119,7 @@ struct TouchPlacement {
+ 
+ struct TouchConfig {
+     enum class Mode : u8 { Auto, On, Off };
+-    enum class Steering : u8 { Drag, Tilt, Buttons };
++    enum class Steering : u8 { Drag, Tilt, Buttons, Stick };
+     enum class Pedals : u8 { Position, Area, Full };
+ 
+     Mode mode = Mode::Auto;
+@@ -153,6 +154,9 @@ struct TouchConfig {
+     void save(IniDocument& ini) const;
+ };
+ 
++// The app's controls that move the rider forward and back (input/extra_controls.h), held by the race's D-pad and stick.
++constexpr int kTouchRiderFore = 1, kTouchRiderAft = 2;
++
+ class TouchControls {
+ public:
+     // What the overlay draws. Coordinates are UI units; circles use (x, y) as
+@@ -176,6 +180,8 @@ public:
+         bool active = false;                 // currently held
+         bool off = false;                    // the ghost's and the line's: hidden now, drawn gray
+         float value = 0.0f;                  // pedal pressure / steering -1..1
++        // A D-pad's: which way it is held (-1, 0 or 1 each, right and down positive), valid while active.
++        int held_x = 0, held_y = 0;
+         // Steering: where the finger went down (knob origin), valid while active. Stick: its
+         // knob (knob_x, knob_y; at its centre unless active).
+         float origin_x = 0, origin_y = 0, knob_x = 0, knob_y = 0;

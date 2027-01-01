@@ -229,6 +229,12 @@ tuck. Strict Judgment also disables weight shifts.
 | Toggle the loaded ghost | D-pad up | R3 |
 | Pause or resume | Start | Start |
 
+On a touch screen, **Settings > Touch > Steering** offers a D-pad (the
+default) and an analog stick. With either, push up to move the rider
+forward for a stoppie and down to move back for a wheelie. Push toward a
+corner to steer at the same time. The stick appears in races only. Menus
+keep the D-pad.
+
 In Normal, automatic tuck can engage above 50 km/h at full throttle
 with little cornering load. Classic reads Cross and W as digital presses,
 which don't trigger automatic tuck. Push the right stick fully up for
