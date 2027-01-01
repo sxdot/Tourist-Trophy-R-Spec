@@ -1277,6 +1277,17 @@ void mod_challenge(const gt3r::Volume& v,const Events& plain,const string& dir) 
     std::filesystem::remove_all(folder);
 }
 
+// A GT4 course mod's names for courses: TT's own version, and nothing in place of one it lacks.
+void gt4_courses(gt3r::Volume& v) {
+    const gt3r::Vfs files(&v);
+    for(const string ext:{"",".ad"}) {
+        const auto own=files.read("crs/tt_autumn"+ext);
+        check(own && files.read("crs/autumn"+ext)==own,"Autumn Ring by its GT4 name");
+        check(!files.read("crs/sarthe"+ext),"A course only GT4 has");
+    }
+    check(files.source_of("crs/autumn")=="disc" && files.source_of("crs/sarthe").empty(),"Course sources");
+}
+
 int main(int argc,char** argv)try {
     if(argc==2 && string(argv[1])=="--releases") {
         releases();
@@ -1290,6 +1301,7 @@ int main(int argc,char** argv)try {
     auto image=tt::mount(*file);
     gt3r::Volume v(image,0,image.size(),"TT.VOL");
     auto db=tt::database(v);
+    gt4_courses(v);
     tt::tour::Events book(db,tt::volume_reader(v));
     if(card) {
         card_edits(argv[3],argv[4],book,db);

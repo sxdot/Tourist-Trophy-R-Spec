@@ -1,0 +1,17 @@
+diff --git a/course_package.cpp b/course_package.cpp
+--- a/course_package.cpp
++++ b/course_package.cpp
+@@ -145,8 +145,11 @@ ModPackage inputs(IniDocument& ini, const CourseFormat& format, const std::strin
+             if (!art && !course::recipe_value_is_file(value)) {
+                 if (!valid_course_label(value) || value == label) throw FormatError("invalid course reference");
+                 const std::string path = course_path(vfs, format, value);
+-                if (path.empty() || !vfs.base() || !vfs.base()->find(path) || vfs.source_of(path) != "disc")
+-                    throw FormatError("course source " + value + " is not on this disc");
++                // A GT4 course stays a label too, for each player's own discs to give.
++                const std::string from = path.empty() ? "" : vfs.source_of(path);
++                if (!from.empty() && from != "disc") throw FormatError("course source " + value + " is not on this disc");
++                if (from.empty() && !vfs.read(path))
++                    throw FormatError("this track needs " + value + " from Gran Turismo 4. Add your disc under Settings > Disc & saves");
+                 continue;
+             }
+             // A menu picture can override a fallback of the same name. Keep both.

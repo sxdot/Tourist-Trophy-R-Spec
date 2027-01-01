@@ -1,7 +1,8 @@
 # Adding courses
 
 A mod can add new courses. The files are those of Gran Turismo 4 R-Spec's course mods, so a course made for
-one game can be used in the other as it is:
+one game is used in the other as it is: the same ZIP, with nothing to change. See
+[courses made for GT4](#courses-made-for-gt4) for the few that also need a Gran Turismo 4 disc.
 
 ```
 mods/my_course/
@@ -41,6 +42,34 @@ sizes above and are shown at those sizes.
 
 `base = <a course of the disc>` starts from that course and swaps parts of it. The rules are the engine's, in
 [its modding guide](https://github.com/sxdot/GT4-SpecII-Revisited/blob/main/docs/MODDING.md#mod-courses).
+
+## Courses made for GT4
+
+A GT4 course mod often starts from one of that game's own courses, such as `base = autumn`, or takes a part of
+one, such as `sky = tsukuba_wet`. The game finds each of them in this order:
+
+1. **Another course mod** of that name.
+2. **Tourist Trophy's own version.** `autumn` is `tt_autumn`. TT has its own version of 38 of GT4's courses. Their
+   sounds, tire smoke and effects are the same data. The roads, scenery and light differ a little.
+3. **The player's Gran Turismo 4 disc**, for a course only GT4 has: `sarthe`, `tsukuba_wet`, the rally stages and
+   every reverse (`r_`) course.
+
+So most mods need only the Tourist Trophy disc, those from the Assetto Corsa converter included. When one needs GT4's,
+its page under **Settings > Mods** says so, and it stays out of the course lists until the disc is there.
+
+To add the disc, open **Settings > Disc & saves > Gran Turismo 4 disc** and choose the ISO or CHD. It's read where
+it is: nothing is copied. Gran Turismo 4 Prologue doesn't work.
+
+A mod can also bring a whole GT4 course over, for players with that disc:
+
+```ini
+[course]
+name = Circuit de la Sarthe
+base = sarthe
+```
+
+Online, GT4's data is never sent. Each player's own disc gives it, and the lobby checks that everyone has the same
+road. Players with different releases of GT4 may be told that their roads differ.
 
 ## Large grids
 

@@ -94,13 +94,14 @@ tt_stage_component("${GT3R_DIR}/src/race" "${tt_particles}" sparks sparks.cpp)
 tt_stage_component("${GT3R_DIR}/src/race" "${tt_particles}" tyre_smoke tyre_smoke.h)
 tt_stage_component("${GT3R_DIR}/src/formats" "${tt_include}/gt3r/formats" pss pss.cpp pss.h)
 tt_stage_component("${GT3R_DIR}/src/video" "${tt_include}/gt3r/video" movie movie.cpp movie.h)
+tt_stage_component("${GT3R_DIR}/src/game" "${tt_include}/gt3r/game" course_package course_package.cpp)
 tt_stage_component("${GT3R_DIR}/src/net" "${tt_include}/gt3r/net" online_session session.cpp session.h)
 target_include_directories(gt3r_engine BEFORE PUBLIC "${tt_include}/gt3r")
 get_target_property(tt_shared_core gt3r_engine SOURCES)
 list(REMOVE_ITEM tt_shared_core "${GT3R_DIR}/src/race/sparks.cpp")
 list(REMOVE_ITEM tt_shared_core "${GT3R_DIR}/src/formats/pss.cpp" "${GT3R_DIR}/src/video/movie.cpp")
-list(REMOVE_ITEM tt_shared_core "${GT3R_DIR}/src/net/session.cpp")
-list(APPEND tt_shared_core "${tt_include}/gt3r/net/session.cpp")
+list(REMOVE_ITEM tt_shared_core "${GT3R_DIR}/src/net/session.cpp" "${GT3R_DIR}/src/game/course_package.cpp")
+list(APPEND tt_shared_core "${tt_include}/gt3r/net/session.cpp" "${tt_include}/gt3r/game/course_package.cpp")
 list(APPEND tt_shared_core "${tt_particles}/sparks.cpp" "${tt_include}/gt3r/formats/pss.cpp" "${tt_include}/gt3r/video/movie.cpp")
 set_property(TARGET gt3r_engine PROPERTY SOURCES "${tt_shared_core}")
 
@@ -122,7 +123,7 @@ tt_component(audio audio car_sound.h car_sound.cpp course_sound.h course_sound.c
     app_sound.h app_sound.cpp menu_sound.h sound_driver.h sound_driver.cpp stream_voices.h stream_voices.cpp
     race_playlist.cpp)
 tt_component(formats/sound sound_index sound_index.h sound_index.cpp)
-tt_component(formats/db mod_bikes mod_cars.h mod_cars.cpp)
+tt_component(formats/db mod_bikes mod_cars.h mod_cars.cpp specdb.cpp)
 tt_component(sim big_grid rules_near.h)
 tt_component(formats/model signal_script model_script.h model_script.cpp)
 tt_component(race signal animated_models.h animated_models.cpp course_scene.h course_scene.cpp gadget_bodies.h)
@@ -179,8 +180,8 @@ list(REMOVE_ITEM tt_patched vfs.cpp gpu_context.cpp view3d.cpp replay_script.cpp
 list(REMOVE_ITEM tt_core "${CMAKE_SOURCE_DIR}/src/gt4r/race/replay_script.cpp")
 # The menu and the simulation use the same spec and engine converters.
 # Build them below both callers to keep the static library graph acyclic.
-set(tt_bike_sources "${tt_root}/src/tt/bike_setup.cpp" "${tt_root}/src/tt/bike_engine.cpp" "${tt_root}/src/tt/mod_rig.cpp" "${tt_root}/src/tt/mod_dash.cpp" "${tt_root}/src/tt/mod_course.cpp")
-set_source_files_properties(${tt_bike_sources} "${tt_include}/gt4r/formats/db/mod_cars.cpp" PROPERTIES INCLUDE_DIRECTORIES "${tt_root}/src")
+set(tt_bike_sources "${tt_root}/src/tt/bike_setup.cpp" "${tt_root}/src/tt/bike_engine.cpp" "${tt_root}/src/tt/mod_rig.cpp" "${tt_root}/src/tt/mod_dash.cpp" "${tt_root}/src/tt/mod_course.cpp" "${tt_root}/src/tt/gt4_disc.cpp")
+set_source_files_properties(${tt_bike_sources} "${tt_include}/gt4r/formats/db/mod_cars.cpp" "${tt_include}/gt4r/formats/db/specdb.cpp" PROPERTIES INCLUDE_DIRECTORIES "${tt_root}/src")
 list(APPEND tt_core "${tt_overlay}/gt4r/app/replay_script.cpp" ${tt_bike_sources})
 set_property(TARGET gt4r_engine PROPERTY SOURCES "${tt_core}")
 # Use TT's GameBanana catalog for both browser receipts and multiplayer ZIPs.

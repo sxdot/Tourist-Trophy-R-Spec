@@ -481,3 +481,53 @@ diff --git a/mod_cars.h b/mod_cars.h
      // [car] tuners: the tune shops besides its maker's that take it (TUNER_LIST; names of the game's tuners); unset: the donor's
      // when it is of the donor's brand.
      std::optional<std::vector<std::string>> tuners;
+diff --git a/specdb.cpp b/specdb.cpp
+--- a/specdb.cpp
++++ b/specdb.cpp
+@@ -9,6 +9,7 @@
+ #include "gt4r/formats/db/specdb_prologue.h"
+ 
+ #include "base/log.h"
++#include "tt/gt4_disc.h"
+ 
+ #include <algorithm>
+ #include <charconv>
+@@ -682,16 +683,33 @@ void SpecDb::read_mod_courses(std::string_view list) {
+             if (!taken.insert(c.label).second) throw FormatError("a mod of higher priority has a course " + c.label);
+             c.weather = gt3r::course::course_weather(*ini);
+             c.menu = read_mod_course_menu(*ini, c.file);
+-            // The row: its base's (a disc course by its label), else Tsukuba's: a paved circuit with a rolling start, fuel and B-spec.
+-            const std::optional<u32> circuit = disc_labels->id("tsukuba");
++            // A course of TT's disc, by its own name or by GT4's for the same place.
++            const auto on_disc = [&](const std::string& label) {
++                const auto id = disc_labels->id(label);
++                return id ? id : disc_labels->id("tt_" + label);
++            };
++            Bytes borrowed; // a base only GT4's disc has
++            // The row: its base's (a disc course by its label), else Tsukuba's: a paved circuit.
++            const std::optional<u32> circuit = on_disc("tsukuba");
+             ByteSpan row = circuit ? disc_rows->row(*circuit) : disc_rows->row_at(0);
+             bool has_base = false; // a course of the disc
+             if (const std::optional<std::string> base = ini->get("course", "base"); base && !gt3r::course::recipe_value_is_file(*base)) {
+-                const std::optional<u32> id = disc_labels->id(*base);
+-                if (!id) throw FormatError("base: there is no course '" + *base + "'");
+-                row = disc_rows->row(*id), has_base = true;
++                if (const std::optional<u32> id = on_disc(*base)) row = disc_rows->row(*id);
++                else if (borrowed = tt::gt4::course_row(*base); borrowed.empty()) throw FormatError(tt::gt4::missing(*base));
++                has_base = true;
+             }
+             Bytes r(row.begin(), row.end());
++            // Its ground and field, in a row of TT's (the rest are ids of the disc's own tables).
++            for (size_t i = 0x10; i < 0x12 && i < r.size() && i < borrowed.size(); ++i) r[i] = borrowed[i];
++            // The parts name courses too. Say so now, not when the race is loading.
++            const auto named = [&](const std::string& label) {
++                if (label.empty() || gt3r::course::recipe_value_is_file(label) || on_disc(label)) return;
++                if (std::ranges::any_of(found, [&](const ModCourse& m) { return m.label == label; })) return;
++                if (tt::gt4::course_row(label).empty()) throw FormatError(tt::gt4::missing(label));
++            };
++            if (const auto* parts = ini->find("parts"))
++                for (const auto& [key, value] : parts->entries) named(value);
++            named(ini->get("conditions", "like").value_or(""));
+             const std::optional<u8> surface = course::mod_course_surface(*ini, has_base && r.size() > 0x10 ? std::optional<u8>(r[0x10]) : std::nullopt);
+             if (surface && r.size() > 0x10) r[0x10] = *surface;
+             // The most cars on it (+0x11), the player's included: its own, else its base course's; 6 without one.

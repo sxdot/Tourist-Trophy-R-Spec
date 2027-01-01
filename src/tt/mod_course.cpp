@@ -53,6 +53,8 @@ std::optional<Info> info(db::SpecDb& db, const std::string& label) {
     i.description = text("description");
     i.category = text("category");
     i.base = text("base");
+    // GT4's name for a course TT has too: its page and its still are TT's.
+    if (const auto* labels = db.labels("COURSE"); labels && !labels->id(i.base) && labels->id("tt_" + i.base)) i.base = "tt_" + i.base;
     // <mod>/courses/<label>.ini. The pictures are named from the mod's folder and stay inside it.
     const auto root = c->file.substr(0, c->file.rfind("/courses/") + 1);
     const auto file = [&](const char* key) -> std::string {
