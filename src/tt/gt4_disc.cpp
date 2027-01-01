@@ -105,6 +105,10 @@ void use(const std::string& path) {
         const auto d = disc();
         return d ? d->read(file) : std::nullopt;
     };
+    gt3r::borrows_course = [](const std::string& file) {
+        const auto d = disc();
+        return d && d->volume->find(file);
+    };
 }
 
 std::optional<std::string> describe(const std::string& path) {
@@ -136,6 +140,22 @@ Bytes course_row(const std::string& label) {
     if (!id || !d->volume->find("crs/" + label)) return {};
     const ByteSpan row = d->rows->row(*id);
     return Bytes(row.begin(), row.end());
+}
+
+std::vector<std::string> courses() {
+    std::vector<std::string> out;
+    const auto d = disc();
+    if (!d) return out;
+    for (const auto& [label, id] : d->labels->entries)
+        if (!label.starts_with("ss_") && !d->rows->row(id).empty() && d->volume->find("crs/" + label) && d->volume->find("crs/" + label + ".ad"))
+            out.push_back(label);
+    return out;
+}
+
+std::string plain(const std::string& label) {
+    if (label.starts_with("r_")) return label.substr(2);
+    if (label.ends_with("24")) return label.substr(0, label.size() - 2);
+    return label;
 }
 
 std::string missing(const std::string& label) {

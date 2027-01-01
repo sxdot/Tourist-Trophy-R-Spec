@@ -8,11 +8,14 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace gt3r {
 class IniDocument;
 // Vfs::read's last resort for crs/<label> and crs/<label>.ad (the overlay's vfs.cpp).
 extern std::function<std::optional<Bytes>(const std::string& path)> borrowed_course;
+// Whether it would give that file, for Vfs::exists.
+extern std::function<bool(const std::string& path)> borrows_course;
 } // namespace gt3r
 
 namespace tt::gt4 {
@@ -27,6 +30,11 @@ std::string problem();
 
 // A course's row of GT4's COURSE table, laid out as TT's. Empty: not on the disc, or no disc.
 gt4r::Bytes course_row(const std::string& label);
+// The courses it has that can be ridden: a road, drivers' lines and a row, without the
+// photo locations (ss_). TT's own version of a course is not taken out here.
+std::vector<std::string> courses();
+// The course a reverse or a 24-hour one is a version of, else itself.
+std::string plain(const std::string& label);
 // What a player reads when a mod names a course neither disc gives.
 std::string missing(const std::string& label);
 } // namespace tt::gt4

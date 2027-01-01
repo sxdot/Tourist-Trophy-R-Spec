@@ -1308,7 +1308,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
          edit.enabled = app.db() != nullptr;
          rows_.info("Order", std::to_string(i + 1) + " of " + std::to_string(cams.size()) + ", after the built-in views");
          PageRow& up = rows_.action("Move earlier", "Move up in the camera list", "move", [cams, i, store] {
-@@ -1033,17 +1099,24 @@ private:
+@@ -1033,17 +1099,28 @@ private:
                  rows_.info("Disc status", "Missing data").bad = true;
                  for (const std::string& line : Ui::wrap(d.problem, 560)) rows_.info(line, "");
              }
@@ -1327,18 +1327,22 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
 +            const std::string gt4 = tt::gt4::disc_path(app.config());
 +            PageRow& r = rows_.action("Gran Turismo 4 disc", gt4.empty() ? "Optional" : app.config().get("game", "gt4_disc_name").value_or("Gran Turismo 4"),
 +                                      "choose file", [a] { a->show_open_dialog(); });
-+            if (gt4.empty()) rows_.info("Some mod tracks use parts of Gran Turismo 4's tracks.", "");
-+            else r.other_hint = "Forget disc", r.other = [a] {
++            if (!gt4.empty()) r.other_hint = "Forget disc", r.other = [a] {
 +                a->config().remove("game", "gt4_disc"), a->config().remove("game", "gt4_disc_name");
 +                a->save_config();
 +                tt::gt4::use("");
 +                a->rescan_mods();
 +            };
++            size_t more = 0;
++            if (!gt4.empty() && app.db())
++                for (const auto& c : app.db()->mod_courses()) more += c.file.empty();
++            if (gt4.empty()) rows_.info("Adds the tracks only Gran Turismo 4 has. Some mod tracks need it too.", "");
++            else if (more) rows_.info("Tracks from Gran Turismo 4", std::to_string(more));
 +        }
          if (!discs_.empty()) rows_.heading("Disc library");
          for (const Known& k : discs_) {
              const bool open = !current.empty() && gt3r::platform::same_disc_path(k.path, current);
-@@ -1056,29 +1129,19 @@ private:
+@@ -1056,29 +1133,19 @@ private:
          }
          save_rows(app);
          rows_.action("Saved games", "", "manage saves", [a] { a->push(make_saves_screen(*a)); });
@@ -1378,7 +1382,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
          }
          rows_.heading("Application");
          rows_.choice("Start screen", {"Game", "Home screen"}, app.config().get("game", "start").value_or("game") == "hub", [a](size_t i) {
-@@ -1105,43 +1168,19 @@ private:
+@@ -1105,43 +1172,19 @@ private:
      void about_rows() {
          const gt3r::SourceInfo& src = gt3r::build_info().source;
          rows_.heading("About");
@@ -1433,7 +1437,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
      }
  
      // The save folder: another one (such as one a sync app keeps the same on the player's other devices; Android: any folder its
-@@ -1163,7 +1202,7 @@ private:
+@@ -1163,7 +1206,7 @@ private:
  #endif
              // Phones and tablets: a chosen folder by its name (its path is long), the game's as the Files app shows it.
              if (mobile && !picked) shown = shown.substr(shown.find_last_of("/\\") + 1);
@@ -1442,7 +1446,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
              saves_view_.shown = std::move(shown);
          }
          PageRow& saves = rows_.action("Save folder", saves_view_.shown, "choose folder", [this, a] { choose_save_folder(*a); });
-@@ -1177,7 +1216,7 @@ private:
+@@ -1177,7 +1220,7 @@ private:
      }
  
      void choose_save_folder(App& app) {
@@ -1451,7 +1455,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
          if (app.scripted()) { // (a scripted run's answer: GT4R_DIALOG)
              if (const char* path = SDL_getenv("GT4R_DIALOG")) use_save_folder(app, path);
              return;
-@@ -1227,26 +1266,14 @@ private:
+@@ -1227,26 +1270,14 @@ private:
  
      // --- Mods ---
  
@@ -1480,7 +1484,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
          if (m.texture_count() != 0) add(count_text(m.texture_count(), "texture", "textures"));
          if (!m.sound_gains.empty()) add(count_text(m.sound_gains.size(), "sound", "sounds"));
          if (!m.shaders.empty()) add(count_text(m.shaders.size(), "shader pass", "shader passes"));
-@@ -1316,9 +1343,6 @@ private:
+@@ -1316,9 +1347,6 @@ private:
      void mods(App& app) {
          App* a = &app;
          rows_.action("Install mod", gt3r::platform::is_mobile() ? ".zip" : "Choose or drop a ZIP file", "choose file", [this, a] { archive_.open_file(*a, kZipFilters, SDL_arraysize(kZipFilters)); });
@@ -1490,7 +1494,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
          rows_.action("Mods folder", app.mods_dir(), "open", [this, a] { show(*a, a->mods_dir()); });
          {
              const settings::Video v = app.video();
-@@ -1329,25 +1353,10 @@ private:
+@@ -1329,25 +1357,10 @@ private:
              });
          }
          rows_.action("Export textures", "Create a texture pack", "export", [this, a] {
@@ -1518,7 +1522,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
              if (!sound_editor_) sound_editor_ = std::make_unique<SoundEditor>(a->audio().voices());
              list_row_ = rows_.selected;
              list_first_ = rows_.scroll.first;
-@@ -1363,7 +1372,7 @@ private:
+@@ -1363,7 +1376,7 @@ private:
                      const std::string name = m.version.empty() ? m.name : m.name + "  " + m.version;
                      auto open = [this, id = m.id] { open_mod(id); };
                      const auto* ext = app.overlays.find(m.id);
@@ -1527,7 +1531,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
                      PageRow& r = single
                          ? rows_.action(name, !ext->error.empty() ? "Error" : ext->active ? "On" : "Off", "settings", open)
                          : rows_.choice(name, {"Disabled", "Enabled"}, m.enabled, [this, a, id = m.id](size_t i) { enable_mod(*a, id, i == 1); });
-@@ -1411,7 +1420,7 @@ private:
+@@ -1411,7 +1424,7 @@ private:
          page_title_ = m->name;
          rows_.heading(m->version.empty() ? m->name : m->name + "  " + m->version);
          const std::string id = m->id;
@@ -1536,7 +1540,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
          if (m->for_disc) {
              selected_mod_ = id;
              std::string summary = "Priority " + std::to_string(m->priority);
-@@ -1439,22 +1448,12 @@ private:
+@@ -1439,22 +1452,12 @@ private:
          rows_.info("Contents", contents(*m));
          if (!m->author.empty()) rows_.info("Author", m->author);
          for (const std::string& line : Ui::wrap(m->description, 560)) rows_.info(line, "");
@@ -1561,7 +1565,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
      }
      // A mod's shader passes that are not drawn (the engine's render/mod_shaders.h), each with the first of the compiler's
      // messages (all of them in the log).
-@@ -1467,42 +1466,9 @@ private:
+@@ -1467,42 +1470,9 @@ private:
              rows_.info((slash == std::string::npos ? e.path : e.path.substr(slash + 1)) + " is not drawn", e.message.substr(0, e.message.find('\n')));
          }
      }
@@ -1606,7 +1610,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
      }
      // A mod's makers (formats/db/mod_makers.h): each one's name, or why it is not in the game.
      void mod_makers(App& app, const gt3r::ModInfo& m) {
-@@ -1514,7 +1480,7 @@ private:
+@@ -1514,7 +1484,7 @@ private:
              return;
          }
          if (sdb->prologue()) {
@@ -1615,7 +1619,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
              return;
          }
          for (const db::ModMakers::Status& s : sdb->mod_makers().statuses()) {
-@@ -1529,14 +1495,14 @@ private:
+@@ -1529,14 +1499,14 @@ private:
      // A mod's cars (formats/db/mod_cars.h): each one's name, or why it is not in the game.
      void mod_cars(App& app, const gt3r::ModInfo& m) {
          if (m.cars.empty()) return;
@@ -1633,7 +1637,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
              return;
          }
          for (const db::ModCarStatus& c : sdb->mod_cars().statuses()) {
-@@ -1547,6 +1513,19 @@ private:
+@@ -1547,6 +1517,19 @@ private:
          }
      }
  
@@ -1653,7 +1657,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
      std::string name_of(App& app, const std::string& id) const {
          const gt3r::ModInfo* m = find(app, id);
          return m ? m->name : id;
-@@ -1570,9 +1549,7 @@ private:
+@@ -1570,9 +1553,7 @@ private:
          App* a = &app;
          const gt3r::ModInfo* m = find(app, id);
          if (!m) return;
@@ -1664,7 +1668,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
              std::string error;
              a->course_ahead().forget(); // (it may be reading the mod's files)
              if (gt3r::remove_mod_folder(a->mods_dir(), id, &error)) say("Removed.");
-@@ -1589,18 +1566,6 @@ private:
+@@ -1589,18 +1570,6 @@ private:
          job_ = std::make_unique<InstallJob>(path, app.mods_dir(), app.data_dir() + "mods-staging");
      }
  
@@ -1683,7 +1687,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
      static std::string dump_dir(App& app) { return app.data_dir() + "textures/" + app.disc()->info().key; }
  
      void poll(App& app) {
-@@ -1609,14 +1574,6 @@ private:
+@@ -1609,14 +1578,6 @@ private:
              if (!error.empty()) say(error, true);
              else if (!path.empty()) install(app, path);
          }
@@ -1698,7 +1702,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
          if (dump_.finished()) {
              std::string message = dump_.message();
              const bool ok = dump_.ok();
-@@ -1668,6 +1625,8 @@ private:
+@@ -1668,6 +1629,8 @@ private:
          std::optional<gt3r::platform::DiscRecord> record;
      };
  
@@ -1707,7 +1711,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
      bool scripted_ = false;
      int page_ = 0, list_row_ = 0, list_first_ = 0;
      bool look_again_ = true, discs_known_ = false, message_bad_ = false, previewing_ = false, asked_ = false;
-@@ -1691,14 +1650,12 @@ private:
+@@ -1691,14 +1654,12 @@ private:
          bool reachable = true;
      } saves_view_;
      bool save_picking_ = false;
@@ -1722,7 +1726,7 @@ diff --git a/screen_settings.cpp b/screen_settings.cpp
      // Your cameras: the camera whose page is open (0: the list), one to select in the list, a new one the editor may save.
      int camera_page_ = 0, select_camera_ = 0, new_camera_ = 0;
      FileWindow camera_file_;
-@@ -1712,4 +1669,8 @@ private:
+@@ -1712,4 +1673,8 @@ private:
  
  std::unique_ptr<Screen> make_settings_screen(App& app, int page, const std::string& install) { return std::make_unique<SettingsScreen>(app, page, install); }
  
@@ -3061,16 +3065,17 @@ diff --git a/menu_slides.h b/menu_slides.h
 diff --git a/vfs.cpp b/vfs.cpp
 --- a/vfs.cpp
 +++ b/vfs.cpp
-@@ -23,6 +23,8 @@
+@@ -23,6 +23,9 @@
  
  namespace gt3r {
  
 +std::function<std::optional<Bytes>(const std::string&)> borrowed_course; // (tt/gt4_disc.h)
++std::function<bool(const std::string&)> borrows_course;
 +
  namespace {
  constexpr const char* kCourseDirs[] = {"courses/", "courses/US/", "courses/UK/", "courses/EU/", "courses/JP/"};
  }
-@@ -292,8 +294,8 @@ std::vector<ModInfo> Vfs::discover_mods(const std::string& mods_dir, const IniDo
+@@ -292,8 +295,8 @@ std::vector<ModInfo> Vfs::discover_mods(const std::string& mods_dir, const IniDo
          std::vector<std::string> files;
          collect_files(root + "/files", "", files, 0);
          for (auto& f : files) mod.files.push_back(normalize_vfs_path(f));
@@ -3081,7 +3086,7 @@ diff --git a/vfs.cpp b/vfs.cpp
          for (const std::string& name : list_host_dir(root + "/makers"))
              if (name.size() > 4 && to_lower(name.substr(name.size() - 4)) == ".ini") mod.makers.push_back(root + "/makers/" + name);
          for (const std::string& name : list_host_dir(root + "/courses"))
-@@ -317,7 +319,7 @@ std::vector<ModInfo> Vfs::discover_mods(const std::string& mods_dir, const IniDo
+@@ -317,7 +320,7 @@ std::vector<ModInfo> Vfs::discover_mods(const std::string& mods_dir, const IniDo
                  std::erase_if(*list, [&](const auto& f) { return mod.excludes(f); });
          }
          if (all_textures || mod.active()) list_mod_textures(mod); // (one that is off: when it is turned on, or the mods page counts them)
@@ -3090,7 +3095,7 @@ diff --git a/vfs.cpp b/vfs.cpp
                   mod.name.c_str(), mod.id.c_str(), mod.files.size(), mod.cars.size(), mod.events.size(), mod.wheels.size(),
                   mod.textures_listed ? std::to_string(mod.texture_count()).c_str() : "unlisted", mod.shaders.size(), mod.priority,
                   !mod.for_disc ? "for other discs" : mod.enabled ? "enabled" : "disabled");
-@@ -398,6 +400,23 @@ void Vfs::rebuild_index() {
+@@ -398,6 +401,23 @@ void Vfs::rebuild_index() {
              }
          }
      }
@@ -3114,7 +3119,7 @@ diff --git a/vfs.cpp b/vfs.cpp
      // Mod wheels: their rims as the disc keeps its wheels. A label the disc has stays the disc's (the
      // shop would list it twice); one two mods give is the higher priority's.
      wheels_.clear();
-@@ -458,13 +477,34 @@ void Vfs::rebuild_textures() {
+@@ -458,13 +478,35 @@ void Vfs::rebuild_textures() {
      textures_ = pack->size() ? std::move(pack) : nullptr;
  }
  
@@ -3141,8 +3146,10 @@ diff --git a/vfs.cpp b/vfs.cpp
 +
  bool Vfs::exists(const std::string& path) const {
 -    std::string p = normalize_vfs_path(path);
+-    return overrides_.count(p) || rims_.count(p) || recipes_.count(p) || (base_ && base_->find(p));
 +    std::string p = tt_path(base_, normalize_vfs_path(path));
-     return overrides_.count(p) || rims_.count(p) || recipes_.count(p) || (base_ && base_->find(p));
++    return overrides_.count(p) || rims_.count(p) || recipes_.count(p) || (base_ && base_->find(p)) ||
++           (borrows_course && p.starts_with("crs/") && p.find('/', 4) == std::string::npos && borrows_course(p));
  }
  
  std::optional<Bytes> Vfs::read(const std::string& path) const {
@@ -3151,7 +3158,7 @@ diff --git a/vfs.cpp b/vfs.cpp
      if (p == kModCarsList) { // "<mod id>\t<host path>" per line, mods in ascending priority
          std::string text;
          for (const ModInfo& m : mods_)
-@@ -472,7 +512,7 @@ std::optional<Bytes> Vfs::read(const std::string& path) const {
+@@ -472,7 +514,7 @@ std::optional<Bytes> Vfs::read(const std::string& path) const {
                  for (const std::string& f : m.makers) text += m.id + "\t" + f + "\n"; // makers first
                  for (const std::string& f : m.cars) text += m.id + "\t" + f + "\n";
                  for (const std::string& f : m.courses) text += m.id + "\t" + f + "\n";
@@ -3160,7 +3167,7 @@ diff --git a/vfs.cpp b/vfs.cpp
              }
          return Bytes(text.begin(), text.end());
      }
-@@ -516,8 +556,13 @@ std::optional<Bytes> Vfs::read(const std::string& path) const {
+@@ -516,8 +558,13 @@ std::optional<Bytes> Vfs::read(const std::string& path) const {
          if (rim && it->second.shape.any()) rim = wrap_shaped_rim(*rim, it->second.shape);
          return rim;
      }
@@ -3174,7 +3181,7 @@ diff --git a/vfs.cpp b/vfs.cpp
      return std::nullopt;
  }
  
-@@ -610,7 +655,7 @@ void Vfs::race_loaded() const {
+@@ -610,7 +657,7 @@ void Vfs::race_loaded() const {
  }
  
  std::optional<Vfs::Stream> Vfs::open_stream(const std::string& path) const {
@@ -3183,7 +3190,7 @@ diff --git a/vfs.cpp b/vfs.cpp
      if (auto it = overrides_.find(p); it != overrides_.end()) {
          std::shared_ptr<File> file = File::open(it->second);
          if (!file) return std::nullopt;
-@@ -641,13 +686,14 @@ std::optional<Vfs::Stream> Vfs::open_stream(const std::string& path) const {
+@@ -641,13 +688,14 @@ std::optional<Vfs::Stream> Vfs::open_stream(const std::string& path) const {
  }
  
  std::string Vfs::source_of(const std::string& path) const {

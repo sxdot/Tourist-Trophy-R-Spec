@@ -484,15 +484,30 @@ diff --git a/mod_cars.h b/mod_cars.h
 diff --git a/specdb.cpp b/specdb.cpp
 --- a/specdb.cpp
 +++ b/specdb.cpp
-@@ -9,6 +9,7 @@
+@@ -9,6 +9,9 @@
  #include "gt4r/formats/db/specdb_prologue.h"
  
  #include "base/log.h"
++#include "gt4r/menu/text_table.h"
 +#include "tt/gt4_disc.h"
++#include "tt/release.h"
  
  #include <algorithm>
  #include <charconv>
-@@ -682,16 +683,33 @@ void SpecDb::read_mod_courses(std::string_view list) {
+@@ -291,8 +294,10 @@ void SpecDb::prepare_mods() {
+             }
+     mods_ = std::make_unique<ModCars>(std::move(m));
+     if (!prologue_)
+-        if (const std::optional<Bytes> list = read_("mods/.cars"); list && !list->empty())
+-            read_mod_courses(std::string_view(reinterpret_cast<const char*>(list->data()), list->size()));
++        { // (the player's GT4 disc adds courses without any mod)
++            const Bytes list = read_("mods/.cars").value_or(Bytes{});
++            read_mod_courses(std::string_view(reinterpret_cast<const char*>(list.data()), list.size()));
++        }
+     // (before the events, whose races may be on them: into what is read already, then into each as it is read)
+     for (auto& [name, t] : tables_)
+         if (t) extend_courses(name, *t);
+@@ -682,16 +687,33 @@ void SpecDb::read_mod_courses(std::string_view list) {
              if (!taken.insert(c.label).second) throw FormatError("a mod of higher priority has a course " + c.label);
              c.weather = gt3r::course::course_weather(*ini);
              c.menu = read_mod_course_menu(*ini, c.file);
@@ -518,7 +533,7 @@ diff --git a/specdb.cpp b/specdb.cpp
              }
              Bytes r(row.begin(), row.end());
 +            // Its ground and field, in a row of TT's (the rest are ids of the disc's own tables).
-+            for (size_t i = 0x10; i < 0x12 && i < r.size() && i < borrowed.size(); ++i) r[i] = borrowed[i];
++            for (size_t i = 0x10; i < 0x13 && i < r.size() && i < borrowed.size(); ++i) r[i] = borrowed[i];
 +            // The parts name courses too. Say so now, not when the race is loading.
 +            const auto named = [&](const std::string& label) {
 +                if (label.empty() || gt3r::course::recipe_value_is_file(label) || on_disc(label)) return;
@@ -531,3 +546,42 @@ diff --git a/specdb.cpp b/specdb.cpp
              const std::optional<u8> surface = course::mod_course_surface(*ini, has_base && r.size() > 0x10 ? std::optional<u8>(r[0x10]) : std::nullopt);
              if (surface && r.size() > 0x10) r[0x10] = *surface;
              // The most cars on it (+0x11), the player's included: its own, else its base course's; 6 without one.
+@@ -713,6 +735,38 @@ void SpecDb::read_mod_courses(std::string_view list) {
+             LOG_WARN("Mod course %s (%s): %s", c.label.c_str(), c.mod.c_str(), c.error.c_str());
+         }
+     }
++    // The courses of the player's GT4 disc that TT has no version of, as if a mod had brought
++    // them. They have no file: what the menus show of one is TT's own, left over from GT4.
++    std::optional<menu::TextTable> words;
++    for (const std::string& label : tt::gt4::courses()) {
++        if (taken.count(label) || disc_labels->id(label) || disc_labels->id("tt_" + label)) continue;
++        if (!words) {
++            words.emplace();
++            try {
++                if (const auto f = read_("rtext/TTcourse" + tt::menu_language(*this) + ".rt2")) words = menu::TextTable::parse(*f);
++            } catch (const std::exception& e) {
++                LOG_WARN("Course names: %s", e.what());
++            }
++        }
++        ModCourse c;
++        c.label = c.name = label;
++        for (const char* page : {"CourseNameTitle", "CourseName"})
++            if (const auto* text = words->find(page, label); text && !text->empty()) {
++                c.name = *text;
++                break;
++            }
++        if (label.ends_with("24")) c.name += " / 24h"; // (the disc gives both the same name)
++        const Bytes theirs = tt::gt4::course_row(label);
++        const auto like = disc_labels->id("tt_tsukuba");
++        const ByteSpan row = like ? disc_rows->row(*like) : disc_rows->row_at(0);
++        Bytes r(row.begin(), row.end());
++        for (size_t i = 0x10; i < 0x13 && i < r.size() && i < theirs.size(); ++i) r[i] = theirs[i];
++        c.no_lap = r.size() > 0x12 && r[0x12] != 0;
++        c.id = mod_row_id(label, "COURSE", 0);
++        while (!ids.insert(c.id).second) c.id = 0x40000000u | ((c.id + 1) & 0x3FFFFFFFu);
++        mod_course_rows_.emplace_back(c.id, std::move(r));
++        found.push_back(std::move(c));
++    }
+     mod_courses_ = std::move(found);
+ }
+ 

@@ -13,6 +13,7 @@
 #include "gt4r/menu/game_internal.h"
 #include "gt4r/menu/text_layout.h"
 #include "gt4r/race/race_display.h"
+#include "tt/gt4_disc.h"
 #include "tt/menu_picture.h"
 #include "video/field_layout.h"
 #include "video/ipu.h"
@@ -32,6 +33,7 @@ struct Info {
     std::string label, name, short_name, description, category, base;
     std::string photo, logo, map, thumb; // host files
     int riders = 6;
+    bool gt4 = false; // the player's GT4 disc has it: no mod, no file
 };
 
 const db::SpecDb::ModCourse* row_of(db::SpecDb& db, const std::string& label) {
@@ -46,6 +48,19 @@ std::optional<Info> info(db::SpecDb& db, const std::string& label) {
     Info i;
     i.label = label;
     i.name = c->name;
+    const auto* labels = db.labels("COURSE");
+    if (const auto* table = db.table("COURSE"))
+        if (const ByteSpan row = table->row(c->id); row.size() > 0x11) i.riders = row[0x11];
+    if (c->file.empty()) {
+        i.gt4 = true;
+        i.description = "From your Gran Turismo 4 disc.";
+        i.base = tt::gt4::plain(label);
+        if (labels && labels->id("tt_" + i.base)) i.base = "tt_" + i.base;
+        for (const char* real : {"sarthe", "tsukuba_wet", "infineon_nascar", "new_fisco_gt"})
+            if (label.starts_with(real)) i.category = "circuit";
+        if (i.base.starts_with("paris_") || label == "lasvegas") i.category = "city";
+        return i;
+    }
     const auto ini = gt3r::course::load_course_ini(c->file);
     if (!ini) return i;
     const auto text = [&](const char* key) { return ini->get("course", key).value_or(""); };
@@ -54,7 +69,7 @@ std::optional<Info> info(db::SpecDb& db, const std::string& label) {
     i.category = text("category");
     i.base = text("base");
     // GT4's name for a course TT has too: its page and its still are TT's.
-    if (const auto* labels = db.labels("COURSE"); labels && !labels->id(i.base) && labels->id("tt_" + i.base)) i.base = "tt_" + i.base;
+    if (labels && !labels->id(i.base) && labels->id("tt_" + i.base)) i.base = "tt_" + i.base;
     // <mod>/courses/<label>.ini. The pictures are named from the mod's folder and stay inside it.
     const auto root = c->file.substr(0, c->file.rfind("/courses/") + 1);
     const auto file = [&](const char* key) -> std::string {
@@ -63,8 +78,6 @@ std::optional<Info> info(db::SpecDb& db, const std::string& label) {
         return root + name;
     };
     i.photo = file("photo"), i.logo = file("logo"), i.map = file("map"), i.thumb = file("thumb");
-    if (const auto* table = db.table("COURSE"))
-        if (const ByteSpan row = table->row(c->id); row.size() > 0x11) i.riders = row[0x11];
     return i;
 }
 
@@ -208,8 +221,26 @@ Image name_picture(ByteSpan fnt, const std::string& name) {
     return out;
 }
 
+// The pictures of GT4's courses are still on TT's disc, a folder for each kind. Those of a
+// reverse course are its plain one's, which may be one TT has as its own.
+Image disc_picture(const Info& c, const Reader& read, const std::string& folder, bool versions) {
+    if (!c.gt4) return {};
+    std::vector<std::string> labels{c.label};
+    if (versions) labels.push_back(tt::gt4::plain(c.label)), labels.push_back(c.base);
+    for (const auto& label : labels)
+        if (const auto file = read("piece/" + folder + "/" + label + ".img"); file && gt3r::Tex1::is_tex1(*file)) {
+            const auto set = gt3r::Tex1::parse(*file);
+            if (set.textures.empty()) continue;
+            gt3r::GsMemory gs;
+            set.upload(*file, gs);
+            if (Image i = set.decode(gs, 0); has(i)) return i;
+        }
+    return {};
+}
+
 Image logo_of(const Info& c, const Reader& read) {
     if (Image own = png(c.logo); has(own)) return own;
+    if (Image own = disc_picture(c, read, "crs_logo", false); has(own)) return own;
     for (const char* path : {"font/TTsystem.fnt", "font/system.fnt"})
         if (const auto font = read(path))
             for (const auto& name : {c.name, c.label})
@@ -219,6 +250,7 @@ Image logo_of(const Info& c, const Reader& read) {
 
 Image map_of(const Info& c, const Reader& read) {
     if (Image own = png(c.map); has(own)) return own;
+    if (Image own = disc_picture(c, read, "crs_map", true); has(own)) return own;
     if (const auto file = read("crs/" + c.label)) {
         auto map = race::CourseMap::parse(course::CourseFile::parse(*file).section(*file, course::kSlotMiniMap));
         if (has(map.image)) return std::move(map.image);
@@ -244,6 +276,7 @@ Image still_of(const std::string& label, const Reader& read) {
 
 Image photo_of(const Info& c, const Reader& read) {
     if (Image own = png(c.photo); has(own)) return own;
+    if (Image own = disc_picture(c, read, "crs_pict", true); has(own)) return own;
     if (Image disc = still_of(c.base, read); has(disc)) return disc;
     // A plain ground, lighter to the top, with the course's map.
     Image out = blank(kPhotoW, kPhotoH);

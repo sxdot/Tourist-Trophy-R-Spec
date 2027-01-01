@@ -371,6 +371,8 @@ private:
         return Library{*app_.vfs(), gt4r::net::gt4_course_format(), app_.mods_dir(),
                        [this](const std::string& label) {
                            const auto kind = gt4r::net::course_kind(*app_.db(), *app_.vfs(), label);
+                           if (const auto& mod = net_.settings().course_mod; kind == Library::Kind::Missing && mod && mod->name == label + " (Gran Turismo 4)")
+                               throw FormatError("it is Gran Turismo 4's. Add your disc under Settings > Disc & saves");
                            if (kind == Library::Kind::Mod) {
                                // TT opens the rider lines even in a race without CPU bikes.
                                auto lines = app_.vfs()->read("crs/" + label + ".ad");

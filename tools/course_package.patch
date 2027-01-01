@@ -15,3 +15,21 @@ diff --git a/course_package.cpp b/course_package.cpp
                  continue;
              }
              // A menu picture can override a fallback of the same name. Keep both.
+@@ -216,7 +219,16 @@ CoursePackage build_course_package(const Vfs& vfs, const CourseFormat& format, c
+                 if (!path.empty() || source != m.id) throw FormatError("conflicting course mods for " + label);
+                 root = m.root, path = file;
+             }
+-    if (path.empty()) throw FormatError("no course mod for " + label);
++    if (path.empty()) {
++        // A course of the players' own GT4 discs: nothing of it is sent, only what its road
++        // must be. TT's lobby knows it by the name (src/game/online.cpp).
++        if (!source.empty() || !vfs.read(course_path(vfs, format, label))) throw FormatError("no course mod for " + label);
++        net::Writer own;
++        own.str(kMagic);
++        own.str(label);
++        own.str(format.check(vfs, label, {}, {}));
++        return {{sha256_hex(own.data), u32(own.data.size()), label + " (Gran Turismo 4)"}, std::move(own.data)};
++    }
+     const Bytes definition = read_local(root, path, kMaxIni);
+     IniDocument ini = course::parse_course_ini(std::string(definition.begin(), definition.end()));
+     ModPackage p = inputs(ini, format, label, vfs, root, nullptr);

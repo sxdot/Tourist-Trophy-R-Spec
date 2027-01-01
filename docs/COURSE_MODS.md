@@ -60,13 +60,9 @@ its page under **Settings > Mods** says so, and it stays out of the course lists
 To add the disc, open **Settings > Disc & saves > Gran Turismo 4 disc** and choose the ISO or CHD. It's read where
 it is: nothing is copied. Gran Turismo 4 Prologue doesn't work.
 
-A mod can also bring a whole GT4 course over, for players with that disc:
-
-```ini
-[course]
-name = Circuit de la Sarthe
-base = sarthe
-```
+With the disc added, GT4's tracks that Tourist Trophy lacks are also in the course lists themselves, without any mod:
+Circuit de la Sarthe, the rally stages, the ice and snow tracks, the reverse layouts and the rest. Only the photo
+locations are left out. Tracks that both games have stay Tourist Trophy's.
 
 Online, GT4's data is never sent. Each player's own disc gives it, and the lobby checks that everyone has the same
 road. Players with different releases of GT4 may be told that their roads differ.

@@ -6,6 +6,8 @@
 #include "tt/progress.h"
 #include "tt/mod_bike.h"
 #include "tt/mod_dash.h"
+#include "tt/gt4_disc.h"
+#include "gt4r/net/course_package.h"
 #include "tt/rider_edit.h"
 #include "tt/rider_card.h"
 #include "tt/storage.h"
@@ -1288,6 +1290,29 @@ void gt4_courses(gt3r::Volume& v) {
     check(files.source_of("crs/autumn")=="disc" && files.source_of("crs/sarthe").empty(),"Course sources");
 }
 
+// With a GT4 disc beside TT's: its own courses by their names, no photo location and no second version of TT's.
+void gt4_disc(gt3r::Volume& v,const string& iso) {
+    tt::gt4::use(iso);
+    check(tt::gt4::problem().empty(),tt::gt4::problem());
+    const gt3r::Vfs files(&v);
+    gt4r::db::SpecDb db([&](const string& path){return files.read(path);},[&](const string& dir){return files.list_dir(dir);},
+                        gt4r::db::names_language(tt::release_for_volume(v).language));
+    size_t n=0;
+    for(const auto& c:db.mod_courses()) {
+        check(c.id && c.error.empty() && !c.label.starts_with("ss_") && c.name!=c.label,"GT4 course "+c.label);
+        check(!db.labels("COURSE")->id("tt_"+c.label),c.label+" twice");
+        check(files.exists("crs/"+c.label) && files.source_of("crs/"+c.label).empty(),c.label+" on the GT4 disc");
+        ++n;
+    }
+    check(n>50 && db.mod_course("sarthe") && db.mod_course("r_autumn"),"GT4's courses");
+    const auto& format=gt4r::net::gt4_course_format();
+    const auto one=gt3r::game::build_course_package(files,format,"sarthe");
+    check(one.blob.size()<400 && one.blob==gt3r::game::build_course_package(files,format,"sarthe").blob,"Only a check of a GT4 course is sent");
+    std::cout<<n<<" courses from the GT4 disc\n";
+    tt::gt4::use("");
+    check(!files.exists("crs/sarthe"),"Forgotten GT4 disc");
+}
+
 int main(int argc,char** argv)try {
     if(argc==2 && string(argv[1])=="--releases") {
         releases();
@@ -1295,13 +1320,18 @@ int main(int argc,char** argv)try {
     }
     const bool import_card=argc==5 && string(argv[2])=="--import-card";
     const bool card=argc==5 && string(argv[2])=="--card";
-    if(!import_card && !card && (argc<2 || argc>3))
+    const bool gt4=argc==4 && string(argv[2])=="--gt4";
+    if(!import_card && !card && !gt4 && (argc<2 || argc>3))
         throw FormatError("usage: tt_tour_test DISC [--import-card PS2_SAVE | --card PS2_CARD] [empty temporary directory]");
     auto file=gt3r::File::open(argv[1]);
     auto image=tt::mount(*file);
     gt3r::Volume v(image,0,image.size(),"TT.VOL");
     auto db=tt::database(v);
     gt4_courses(v);
+    if(gt4) {
+        gt4_disc(v,argv[3]);
+        return 0;
+    }
     tt::tour::Events book(db,tt::volume_reader(v));
     if(card) {
         card_edits(argv[3],argv[4],book,db);
